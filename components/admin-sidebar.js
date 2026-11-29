@@ -17,6 +17,7 @@ import {
   FileText,
   BarChart3,
   MapPin,
+  Star,
 } from "lucide-react";
 import { canAccessAdminPermission } from "@/lib/adminPermissions";
 
@@ -123,6 +124,7 @@ export default function SideHeaderBar() {
     { icon: FileText, label: "Grievances", path: "/admin/grievances", permission: "grievances" },
     { icon: FileText, label: "FAQs", path: "/admin/faqs", permission: "faqs" },
     { icon: MessageSquare, label: "Testimonials", path: "/admin/testimonials", permission: "testimonials" },
+    { icon: Star, label: "Product Reviews", path: "/admin/product-reviews", permission: "product-reviews" },
     { icon: Users, label: "Admin Users", path: "/admin/users", permission: "users" },
   ];
 

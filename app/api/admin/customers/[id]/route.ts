@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { requireAdminPermission } from "@/lib/auth";
 
 const serialize = (data: unknown) =>
   JSON.parse(
@@ -13,6 +14,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    await requireAdminPermission("customers");
     const { id } = await params;
     const userId = BigInt(id);
 
@@ -83,7 +85,12 @@ export async function GET(
         message:
           error instanceof Error ? error.message : "Failed to fetch customer",
       },
-      { status: 500 },
+      {
+        status:
+          error instanceof Error && error.message === "UNAUTHORIZED" ? 401
+            : error instanceof Error && error.message === "FORBIDDEN" ? 403
+              : 500,
+      },
     );
   }
 }

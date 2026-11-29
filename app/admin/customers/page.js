@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Download } from "lucide-react";
 import toast from "react-hot-toast";
 
 const PAGE_SIZE = 20;
@@ -43,6 +44,7 @@ export default function AdminCustomersPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [exporting, setExporting] = useState(false);
 
   const [detailLoading, setDetailLoading] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -99,6 +101,8 @@ export default function AdminCustomersPage() {
   }, [page, router, search]);
 
   useEffect(() => {
+    // Fetching customer rows is an external sync; its state updates follow the request lifecycle.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchCustomers();
   }, [fetchCustomers]);
 
@@ -128,6 +132,49 @@ export default function AdminCustomersPage() {
     }
   };
 
+  const downloadCustomersExcel = async () => {
+    const token = getAdminToken();
+    if (!token) {
+      router.replace("/login-admin");
+      return;
+    }
+
+    try {
+      setExporting(true);
+      const query = new URLSearchParams();
+      if (search) query.set("search", search);
+      const res = await fetch(`/api/admin/customers/export?${query.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        if (res.status === 401 || res.status === 403) {
+          router.replace("/login-admin");
+          throw new Error("Admin permission required to export customers");
+        }
+        throw new Error(payload?.message || "Failed to export customers");
+      }
+
+      const file = await res.blob();
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      const today = new Date();
+      const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      link.href = url;
+      link.download = `customers_${date}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Customer Excel file downloaded");
+    } catch (error) {
+      toast.error(error?.message || "Failed to export customers");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="p-4 md:p-6 space-y-4 text-gray-700">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
@@ -135,7 +182,18 @@ export default function AdminCustomersPage() {
           <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
           <p className="text-sm text-gray-500">Manage customer list and details</p>
         </div>
-        <div className="text-sm text-gray-600">Total: {meta.total || 0}</div>
+        <div className="flex items-center justify-between gap-3 md:justify-end">
+          <div className="text-sm text-gray-600">Total: {meta.total || 0}</div>
+          <button
+            type="button"
+            onClick={downloadCustomersExcel}
+            disabled={exporting}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Download size={16} />
+            {exporting ? "Preparing Excel…" : "Download Excel"}
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border p-3">

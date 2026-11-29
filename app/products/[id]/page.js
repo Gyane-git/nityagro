@@ -42,7 +42,14 @@ export default async function ProductDetailPage({ params }) {
       where: {
         productId: BigInt(id),
       },
-      include: { images: true },
+      include: {
+        images: true,
+        reviews: {
+          where: { reviewStatus: true },
+          orderBy: { createdAt: "desc" },
+          include: { users: { select: { name: true } } },
+        },
+      },
     });
 
     // Backward compatibility for routes that use productCode in URL.
@@ -51,7 +58,14 @@ export default async function ProductDetailPage({ params }) {
         where: {
           productCode: String(id),
         },
-        include: { images: true },
+        include: {
+          images: true,
+          reviews: {
+            where: { reviewStatus: true },
+            orderBy: { createdAt: "desc" },
+            include: { users: { select: { name: true } } },
+          },
+        },
       });
     }
   } else {
@@ -59,7 +73,14 @@ export default async function ProductDetailPage({ params }) {
       where: {
         productCode: String(id),
       },
-      include: { images: true },
+      include: {
+        images: true,
+        reviews: {
+          where: { reviewStatus: true },
+          orderBy: { createdAt: "desc" },
+          include: { users: { select: { name: true } } },
+        },
+      },
     });
   }
 
@@ -88,6 +109,16 @@ export default async function ProductDetailPage({ params }) {
   const safeProduct = JSON.parse(JSON.stringify(product, (_, value) => (typeof value === "bigint" ? value.toString() : value)));
 
   const galleryImages = [...(Array.isArray(safeProduct.images) ? safeProduct.images.map((item) => item.imageUrl).filter(Boolean) : []), ...(safeProduct.pImage ? [safeProduct.pImage] : [])].filter((value, index, arr) => arr.indexOf(value) === index);
+  const customerReviews = (Array.isArray(safeProduct.reviews) ? safeProduct.reviews : []).map((review) => ({
+    id: String(review.productReviewId),
+    name: review.users?.name || "Customer",
+    rating: Number(review.rating || 0),
+    review: review.review || "",
+    createdAt: review.createdAt,
+  }));
+  const rating = customerReviews.length
+    ? Number((customerReviews.reduce((total, review) => total + review.rating, 0) / customerReviews.length).toFixed(1))
+    : 0;
 
   const normalizedProduct = {
     id: Number(safeProduct.productId),
@@ -97,8 +128,9 @@ export default async function ProductDetailPage({ params }) {
     label: safeProduct.productName || "",
     image: safeProduct.pImage || "/products/mustard-oil.png",
     images: galleryImages.length > 0 ? galleryImages : ["/products/mustard-oil.png"],
-    rating: 4,
-    reviews: 0,
+    customerReviews,
+    rating,
+    reviews: customerReviews.length,
     price: Number(safeProduct.sellingPrice ?? safeProduct.actualPrice ?? 0),
     actualPrice: Number(safeProduct.actualPrice ?? 0),
     productDescription: safeProduct.productDescription || "",
@@ -129,6 +161,29 @@ export default async function ProductDetailPage({ params }) {
           {/* Right: delivery + return card */}
           <DeliveryCard deliveryTargetDays={normalizedProduct.deliveryTargetDays} />
         </div>
+
+        {normalizedProduct.customerReviews.length > 0 && (
+          <section className="mb-10 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
+            <h2 className="mb-5 text-xl font-bold text-[#235A49]">Customer Reviews</h2>
+            <div className="grid gap-4 md:grid-cols-2">
+              {normalizedProduct.customerReviews.map((review) => (
+                <article key={review.id} className="rounded-xl border border-gray-100 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-semibold text-gray-900">{review.name}</p>
+                    <span className="text-xs text-gray-400">
+                      {review.createdAt ? new Date(review.createdAt).toLocaleDateString() : ""}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-amber-500" aria-label={`${review.rating} out of 5 stars`}>
+                    {"★".repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}
+                    <span className="text-gray-300">{"★".repeat(5 - Math.max(0, Math.min(5, Number(review.rating) || 0)))}</span>
+                  </p>
+                  {review.review && <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-700">{review.review}</p>}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── Tabs ── */}
         <ProductTabs product={normalizedProduct} />

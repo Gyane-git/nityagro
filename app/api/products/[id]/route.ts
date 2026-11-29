@@ -46,6 +46,11 @@ export async function GET(
             images: {
               orderBy: { productImageId: "asc" },
             },
+            reviews: {
+              where: { reviewStatus: true },
+              orderBy: { createdAt: "desc" },
+              include: { users: { select: { name: true } } },
+            },
           },
         })
       : await prisma.products.findUnique({
@@ -53,6 +58,11 @@ export async function GET(
           include: {
             images: {
               orderBy: { productImageId: "asc" },
+            },
+            reviews: {
+              where: { reviewStatus: true },
+              orderBy: { createdAt: "desc" },
+              include: { users: { select: { name: true } } },
             },
           },
         });
@@ -101,11 +111,28 @@ export async function GET(
           isMain: image.isMain,
         }))
       : [];
+    const publishedReviews = Array.isArray(data.reviews) ? data.reviews : [];
+    const reviewRatingTotal = publishedReviews.reduce(
+      (total, review) => total + Number(review.rating || 0),
+      0,
+    );
+    const customerReviews = publishedReviews.map((review) => ({
+      id: review.productReviewId.toString(),
+      name: review.users?.name || "Customer",
+      rating: Number(review.rating || 0),
+      review: review.review || "",
+      createdAt: review.createdAt,
+    }));
 
     const safeData = JSON.parse(
       JSON.stringify(
         {
           ...data,
+          reviews: customerReviews,
+          rating: publishedReviews.length
+            ? Number((reviewRatingTotal / publishedReviews.length).toFixed(1))
+            : 0,
+          reviewCount: publishedReviews.length,
           productImages,
           galleryImages: productImages.map((image) => image.imageUrl).filter(Boolean),
         },

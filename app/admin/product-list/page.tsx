@@ -300,9 +300,9 @@ export default function ProductListPage() {
                 {/* Price */}
                 <td className="p-1 text-center">
                   <div>
-                    <div className="text-xs text-gray-400 line-through text-nowrap">
+                    {/* <div className="text-xs text-gray-400 line-through text-nowrap">
                       Rs. {product.actualPrice}
-                    </div>
+                    </div> */}
                     <div className="text-sm font-bold text-gray-900 text-nowrap">
                       Rs. {product.sellingPrice}
                     </div>

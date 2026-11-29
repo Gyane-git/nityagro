@@ -79,7 +79,7 @@ export async function POST(req: Request) {
           data: {
             rating: BigInt(rating),
             review,
-            reviewStatus: true,
+            reviewStatus: false,
           },
         })
       : await prisma.productReview.create({
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
             userId,
             rating: BigInt(rating),
             review,
-            reviewStatus: true,
+            reviewStatus: false,
           },
         });
 
@@ -96,8 +96,8 @@ export async function POST(req: Request) {
       {
         success: true,
         message: existing
-          ? "Review updated successfully"
-          : "Review submitted successfully",
+          ? "Review updated and submitted for admin approval"
+          : "Review submitted for admin approval",
         data: {
           id: saved.productReviewId.toString(),
           productId: saved.productId.toString(),

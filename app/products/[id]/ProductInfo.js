@@ -95,8 +95,8 @@ export default function ProductInfo({ product, onVariantImageChange }) {
 
   const p = product ?? {
     name: "Yellow Mustard Oil",
-    rating: 4.5,
-    reviews: 148,
+    rating: 0,
+    reviews: 0,
     price: 499,
     variants: [],
   };

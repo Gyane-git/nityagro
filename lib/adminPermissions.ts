@@ -12,6 +12,7 @@ export const ADMIN_PERMISSION_OPTIONS = [
   { key: "grievances", label: "Grievances", path: "/admin/grievances" },
   { key: "faqs", label: "FAQs", path: "/admin/faqs" },
   { key: "testimonials", label: "Testimonials", path: "/admin/testimonials" },
+  { key: "product-reviews", label: "Product Reviews", path: "/admin/product-reviews" },
   { key: "users", label: "Admin Users", path: "/admin/users" },
 ] as const;
 
