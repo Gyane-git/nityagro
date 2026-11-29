@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getPublicUploadDir } from "@/lib/uploadPaths";
+import { refreshLocalStockFromOms } from "@/lib/omsStock";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -223,7 +224,28 @@ export async function GET() {
     // Randomize product order
     const shuffledProducts = shuffleArray(productGroupWise);
 
-    const rows = shuffledProducts;
+    // Keep admin inventory consistent with the product detail page, which
+    // displays live OMS stock using sku (falling back to productCode).
+    const stockCodes = shuffledProducts.map(
+      (product) => product.sku || product.productCode,
+    );
+    const liveStockByCode = await refreshLocalStockFromOms(stockCodes).catch(
+      (error) => {
+        console.warn("Live OMS stock refresh for admin product list failed", error);
+        return new Map<string, number>();
+      },
+    );
+    const rows = shuffledProducts.map((product) => {
+      const stockCode = product.sku || product.productCode;
+      const liveQuantity = liveStockByCode.get(stockCode);
+      return liveQuantity === undefined
+        ? product
+        : {
+            ...product,
+            stockQuantity: BigInt(Math.floor(Math.max(0, liveQuantity))),
+            availableQuantity: BigInt(Math.floor(Math.max(0, liveQuantity))),
+          };
+    });
 
     const safeData = JSON.parse(JSON.stringify(rows, (_, value) => (typeof value === "bigint" ? value.toString() : value)));
 
