@@ -154,18 +154,22 @@ export default function LeaderSection() {
       </div>
 
       {/* Image block */}
-      <div
-        className="
-          shrink-0
-          flex
-          items-center md:items-end
-          justify-center md:justify-end
-          w-full md:w-auto
-          mt-4 md:mt-0
-        "
-      >
-        {/* Founder image can be added here */}
-      </div>
+     <div
+  className="
+    shrink-0
+    flex
+    items-center md:items-end
+    justify-center md:justify-end
+    w-full md:w-auto
+    mt-4 md:mt-0
+  "
+>
+  <img
+    src="/DSC04991.JPG"
+    alt="Founder"
+    className="w-48 h-48 md:w-64 md:h-64 object-cover rounded-2xl"
+  />
+</div>
     </section>
   );
 }
