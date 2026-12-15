@@ -222,6 +222,35 @@ export default function SeoManagerPage() {
           </button>
         </header>
 
+        <section className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="font-semibold text-slate-900">Custom MCP connection</h2>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">ChatGPT can connect in no-auth read-only mode and see published SEO metadata. Other MCP clients can use the protected Bearer-key mode; write tools require that mode plus explicit server configuration.</p>
+            </div>
+            <span className="shrink-0 text-xs font-medium text-slate-500">Streamable HTTP · Bearer key</span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-slate-50 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">MCP endpoint</p>
+              <code className="mt-1 block break-all text-sm text-slate-800">https://nityagro.com/api/mcp/seo</code>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Authentication modes</p>
+              <code className="mt-1 block text-sm text-slate-800">ChatGPT: no auth (read-only) · Other clients: Bearer key</code>
+            </div>
+          </div>
+          <details className="mt-4 text-sm text-slate-600">
+            <summary className="cursor-pointer font-semibold text-sky-800">Admin setup instructions</summary>
+            <ol className="mt-2 list-inside list-decimal space-y-1 leading-6">
+              <li>For ChatGPT, set <code>SEO_MCP_AUTH_MODE=none</code> and keep <code>SEO_MCP_WRITE_ENABLED=false</code>. This exposes published page SEO details as read-only data.</li>
+              <li>For a trusted MCP client that supports Bearer credentials, set <code>SEO_MCP_API_KEY</code>. Enable <code>SEO_MCP_WRITE_ENABLED=true</code> only when it should update settings.</li>
+              <li>Restart the server, then configure the MCP client with the endpoint above and the matching authentication mode.</li>
+            </ol>
+            <p className="mt-2">ChatGPT custom MCP connections do not accept a fixed API key or Bearer token. Keep keys on the server and trusted clients only; never paste them into page metadata or browser code.</p>
+          </details>
+        </section>
+
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
             ["Content pages", counts.all, "text-slate-800"],
