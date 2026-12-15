@@ -346,6 +346,30 @@ model Testimonials {
   @@map("testimonials")
 }
 
+model SeoPage {
+  seoPageId           BigInt   @id @default(autoincrement())
+  path                String   @unique @db.VarChar(191)
+  pageType            String   @default("website") @db.VarChar(40)
+  status              String   @default("published") @db.VarChar(20)
+  seoTitle            String?  @db.VarChar(255)
+  seoDescription      String?  @db.Text
+  focusKeyword        String?  @db.VarChar(255)
+  keywords            String?  @db.Text
+  canonicalUrl        String?  @db.Text
+  noIndex             Boolean  @default(false)
+  noFollow            Boolean  @default(false)
+  openGraphTitle      String?  @db.VarChar(255)
+  openGraphDescription String? @db.Text
+  openGraphImage      String?  @db.Text
+  twitterCard         String   @default("summary_large_image") @db.VarChar(40)
+  schemaJson          String?  @db.LongText
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([status], map: "seoPages_status_idx")
+  @@map("seoPages")
+}
+
 model PopupBanner {
   popupBannerId    BigInt   @id @default(autoincrement())
   popupName        String?

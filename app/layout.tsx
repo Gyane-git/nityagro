@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import LayoutWrapper from "@/components/LayoutWrapper";
+import SeoStructuredData from "@/components/seo/StructuredData";
+import { getSeoMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: {
     default: "Nityagro",
     template: "%s | Nityagro",
@@ -34,6 +37,12 @@ export const metadata: Metadata = {
   },
 };
 
+export async function generateMetadata(): Promise<Metadata> {
+  const path = (await headers()).get("x-seo-path") || "/";
+  const pageMetadata = await getSeoMetadata(path);
+  return { ...baseMetadata, ...pageMetadata };
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -53,6 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             }),
           }}
         />
+        <SeoStructuredData />
         <meta name="google-site-verification" content="4Pbvvp7u8ymUTbtietI_J_9ruHzdrzbDCRZofhLI2V4" />
       </head>
       <body suppressHydrationWarning={true} className="overflow-x-hidden antialiased">
