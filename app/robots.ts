@@ -5,7 +5,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin/", "/api/", "/account/", "/cart", "/Checkout", "/profile", "/adress_book", "/wishlist", "/combo-orders", "/success", "/failure"],
+      disallow: ["/admin/", "/api/", "/account/", "/cart", "/Checkout", "/profile", "/adress_book", "/wishlist", "/combo-orders", "/success", "/failure", "/mcp-authorize"],
     },
     sitemap: "https://nityagro.com/sitemap.xml",
     host: "https://nityagro.com",

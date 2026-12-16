@@ -130,7 +130,7 @@ export async function getSeoMetadata(path: string): Promise<Metadata> {
   const isPublished = !page || page.status === "published";
   const keywords = page?.keywords?.split(",").map((item: string) => item.trim()).filter(Boolean);
   const image = page?.openGraphImage?.trim() || undefined;
-  const privatePath = /^\/(admin|api|account|cart|checkout|profile|adress_book|wishlist|combo-orders|success|failure)(\/|$)/i.test(path);
+  const privatePath = /^\/(admin|api|account|cart|checkout|profile|adress_book|wishlist|combo-orders|success|failure|mcp-authorize)(\/|$)/i.test(path);
   const index = isPublished && !page?.noIndex && !privatePath;
   const follow = isPublished && !page?.noFollow && !privatePath;
 

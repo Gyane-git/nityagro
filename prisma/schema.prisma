@@ -370,6 +370,49 @@ model SeoPage {
   @@map("seoPages")
 }
 
+model McpOAuthClient {
+  clientId                String   @id @db.VarChar(80)
+  clientName              String?  @db.VarChar(255)
+  redirectUris            Json
+  tokenEndpointAuthMethod String   @default("none") @db.VarChar(30)
+  createdAt               DateTime @default(now())
+
+  @@map("mcpOAuthClients")
+}
+
+model McpOAuthAuthorizationCode {
+  codeHash      String    @id @db.Char(64)
+  clientId      String    @db.VarChar(80)
+  userId        BigInt
+  redirectUri   String    @db.VarChar(2048)
+  scope         String    @db.VarChar(255)
+  resource      String    @db.VarChar(512)
+  codeChallenge String    @db.VarChar(128)
+  expiresAt     DateTime  @db.DateTime(3)
+  consumedAt    DateTime? @db.DateTime(3)
+  createdAt     DateTime  @default(now())
+
+  @@index([clientId], map: "mcpOAuthAuthorizationCodes_clientId_idx")
+  @@index([expiresAt], map: "mcpOAuthAuthorizationCodes_expiresAt_idx")
+  @@map("mcpOAuthAuthorizationCodes")
+}
+
+model McpOAuthRefreshToken {
+  tokenHash String    @id @db.Char(64)
+  clientId  String    @db.VarChar(80)
+  userId    BigInt
+  scope     String    @db.VarChar(255)
+  resource  String    @db.VarChar(512)
+  expiresAt DateTime  @db.DateTime(3)
+  revokedAt DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now())
+
+  @@index([clientId], map: "mcpOAuthRefreshTokens_clientId_idx")
+  @@index([userId], map: "mcpOAuthRefreshTokens_userId_idx")
+  @@index([expiresAt], map: "mcpOAuthRefreshTokens_expiresAt_idx")
+  @@map("mcpOAuthRefreshTokens")
+}
+
 model PopupBanner {
   popupBannerId    BigInt   @id @default(autoincrement())
   popupName        String?

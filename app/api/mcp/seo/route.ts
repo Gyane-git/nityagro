@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSeoPage, normalizeSeoPath, PUBLIC_SEO_ROUTES } from "@/lib/seo";
+import { canAccessAdminPermission } from "@/lib/adminPermissions";
+import { hasOAuthScope, MCP_OAUTH_ISSUER, MCP_OAUTH_RESOURCE, verifyAccessToken } from "@/lib/mcpOAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,7 +81,6 @@ function safeEqual(provided: string, expected: string) {
 }
 
 function isAuthorized(request: Request) {
-  if (process.env.SEO_MCP_AUTH_MODE === "none") return true;
   const expected = process.env.SEO_MCP_API_KEY;
   const authorization = request.headers.get("authorization") || "";
   const provided = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
@@ -87,9 +88,10 @@ function isAuthorized(request: Request) {
 }
 
 function writeEnabled() {
-  return process.env.SEO_MCP_AUTH_MODE !== "none" &&
-    Boolean(process.env.SEO_MCP_API_KEY) &&
-    process.env.SEO_MCP_WRITE_ENABLED === "true";
+  const mode = process.env.SEO_MCP_AUTH_MODE || "bearer";
+  if (mode === "oauth") return Buffer.byteLength(process.env.MCP_OAUTH_SECRET || "") >= 32 && process.env.SEO_MCP_WRITE_ENABLED === "true";
+  if (mode === "bearer") return Boolean(process.env.SEO_MCP_API_KEY) && process.env.SEO_MCP_WRITE_ENABLED === "true";
+  return false;
 }
 
 function validOrigin(request: Request) {
@@ -103,10 +105,10 @@ function validOrigin(request: Request) {
   return allowed.has(origin);
 }
 
-function response(body: unknown, status = 200, protocolVersion = PROTOCOL_VERSION) {
+function response(body: unknown, status = 200, protocolVersion = PROTOCOL_VERSION, extraHeaders: Record<string, string> = {}) {
   return NextResponse.json(body, {
     status,
-    headers: { "Cache-Control": "no-store", "MCP-Protocol-Version": protocolVersion },
+    headers: { "Cache-Control": "no-store", "MCP-Protocol-Version": protocolVersion, ...extraHeaders },
   });
 }
 
@@ -185,7 +187,7 @@ async function listPages(args: Record<string, unknown>, publicOnly: boolean) {
   );
 }
 
-async function updatePage(args: Record<string, unknown>) {
+async function updatePage(args: Record<string, unknown>, actorUserId?: string) {
   if (typeof args.path !== "string") throw new Error("path is required.");
   const path = normalizeSeoPath(args.path);
   const existing = await prisma.seoPage.findUnique({ where: { path } });
@@ -233,15 +235,27 @@ async function updatePage(args: Record<string, unknown>) {
     data.pageType ??= "website";
     data.status ??= "draft";
   }
-  const page = await prisma.seoPage.upsert({
-    where: { path },
-    create: { path, ...data } as Parameters<typeof prisma.seoPage.create>[0]["data"],
-    update: data as Parameters<typeof prisma.seoPage.update>[0]["data"],
+  const page = await prisma.$transaction(async (tx) => {
+    const saved = await tx.seoPage.upsert({
+      where: { path },
+      create: { path, ...data } as Parameters<typeof prisma.seoPage.create>[0]["data"],
+      update: data as Parameters<typeof prisma.seoPage.update>[0]["data"],
+    });
+    if (actorUserId) {
+      await tx.auditLog.create({
+        data: {
+          userId: BigInt(actorUserId),
+          action: "SEO_MCP_UPDATE",
+          description: `MCP SEO update ${path} [${saved.status}]`.slice(0, 190),
+        },
+      });
+    }
+    return saved;
   });
   return { path: page.path, status: page.status, seoTitle: page.seoTitle, updatedAt: page.updatedAt.toISOString() };
 }
 
-async function callTool(name: string, args: Record<string, unknown>, modern: boolean) {
+async function callTool(name: string, args: Record<string, unknown>, modern: boolean, actorUserId?: string) {
   const publicOnly = process.env.SEO_MCP_AUTH_MODE === "none";
   if (name === "seo_list_pages") return toolResult(await listPages(args, publicOnly), modern);
   if (name === "seo_get_page") {
@@ -273,17 +287,63 @@ async function callTool(name: string, args: Record<string, unknown>, modern: boo
     return toolResult(publicPage, modern);
   }
   if (name === "seo_update_page" && writeEnabled()) {
-    return toolResult(await updatePage(args), modern);
+    return toolResult(await updatePage(args, actorUserId), modern);
   }
   throw new Error(`Unknown or disabled SEO tool: ${name}`);
 }
 
+function getToolDefinitions() {
+  const tools = [...readTools, ...(writeEnabled() ? [writeTool] : [])];
+  if (process.env.SEO_MCP_AUTH_MODE !== "oauth") return tools;
+  return tools.map((tool) => ({
+    ...tool,
+    securitySchemes: [{ type: "oauth2", scopes: [tool.name === "seo_update_page" ? "seo:write" : "seo:read"] }],
+  }));
+}
+
+function oauthChallenge(scope: string) {
+  return `Bearer resource_metadata="${MCP_OAUTH_ISSUER}/.well-known/oauth-protected-resource", scope="${scope}", error="invalid_token"`;
+}
+
+function oauthHttpUnauthorized(scope: string) {
+  return new NextResponse(null, {
+    status: 401,
+    headers: {
+      "Cache-Control": "no-store",
+      "WWW-Authenticate": oauthChallenge(scope),
+    },
+  });
+}
+
+async function oauthToolUser(request: Request, requiredScope: string) {
+  const header = request.headers.get("authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token) return null;
+  const claims = verifyAccessToken(token, MCP_OAUTH_RESOURCE);
+  if (!claims || !hasOAuthScope(claims.scope, requiredScope)) return null;
+  const user = await prisma.users.findUnique({
+    where: { userId: BigInt(claims.sub) },
+    select: { role: true, rolePermission: true, status: true },
+  });
+  const adminRole = String(user?.role || "").trim().toUpperCase().includes("ADMIN");
+  if (!user?.status || !adminRole || !canAccessAdminPermission(user.role, user.rolePermission, "seo")) return null;
+  return { userId: claims.sub };
+}
+
 export async function POST(request: Request) {
   if (!validOrigin(request)) return NextResponse.json({ error: "Origin is not allowed." }, { status: 403 });
-  if (process.env.SEO_MCP_AUTH_MODE !== "none" && !process.env.SEO_MCP_API_KEY) {
-    return NextResponse.json({ error: "Set SEO_MCP_API_KEY or choose SEO_MCP_AUTH_MODE=none for read-only public metadata." }, { status: 503 });
+  const authMode = process.env.SEO_MCP_AUTH_MODE || "bearer";
+  if (!new Set(["none", "bearer", "oauth"]).has(authMode)) {
+    return NextResponse.json({ error: "SEO_MCP_AUTH_MODE must be none, bearer, or oauth." }, { status: 503 });
   }
-  if (!isAuthorized(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (authMode === "bearer" && !process.env.SEO_MCP_API_KEY) {
+    return NextResponse.json({ error: "Set SEO_MCP_API_KEY for bearer authentication." }, { status: 503 });
+  }
+  if (authMode === "oauth" && (!process.env.MCP_OAUTH_ISSUER || Buffer.byteLength(process.env.MCP_OAUTH_SECRET || "") < 32)) {
+    return NextResponse.json({ error: "Set MCP_OAUTH_ISSUER and a 32-byte MCP_OAUTH_SECRET before enabling OAuth." }, { status: 503 });
+  }
+  if (authMode === "bearer" && !isAuthorized(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (authMode === "oauth" && !(await oauthToolUser(request, "seo:read"))) return oauthHttpUnauthorized("seo:read");
 
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.toLowerCase().includes("application/json")) return NextResponse.json({ error: "Use application/json." }, { status: 415 });
@@ -385,7 +445,7 @@ export async function POST(request: Request) {
         id,
         result: {
           ...(modern ? { resultType: "complete" } : {}),
-          tools: [...readTools, ...(writeEnabled() ? [writeTool] : [])],
+          tools: getToolDefinitions(),
           ...(modern ? { ttlMs: 300_000, cacheScope: "private", _meta: { "io.modelcontextprotocol/serverInfo": { name: "nityagro-seo", version: "1.0.0" } } } : {}),
         },
       }, 200, protocolVersion);
@@ -393,11 +453,18 @@ export async function POST(request: Request) {
     if (rpc.method === "tools/call") {
       const params = rpc.params || {};
       if (typeof params.name !== "string") return rpcError(id, -32602, "Tool name is required.");
+      const requiredScope = params.name === "seo_update_page" ? "seo:write" : "seo:read";
+      let actorUserId: string | undefined;
+      if (authMode === "oauth") {
+        const actor = await oauthToolUser(request, requiredScope);
+        if (!actor) return oauthHttpUnauthorized(requiredScope);
+        actorUserId = actor.userId;
+      }
       const args = params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments)
         ? params.arguments as Record<string, unknown>
         : {};
       try {
-        return response({ jsonrpc: "2.0", id, result: await callTool(params.name, args, modern) }, 200, protocolVersion);
+        return response({ jsonrpc: "2.0", id, result: await callTool(params.name, args, modern, actorUserId) }, 200, protocolVersion);
       } catch (error) {
         const message = error instanceof Error ? error.message : "SEO tool failed.";
         return response({ jsonrpc: "2.0", id, result: { ...toolResult({ error: message }, modern), isError: true } }, 200, protocolVersion);
@@ -409,7 +476,10 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (process.env.SEO_MCP_AUTH_MODE === "oauth" && process.env.MCP_OAUTH_ISSUER && Buffer.byteLength(process.env.MCP_OAUTH_SECRET || "") >= 32) {
+    if (!(await oauthToolUser(request, "seo:read"))) return oauthHttpUnauthorized("seo:read");
+  }
   return new NextResponse("MCP Streamable HTTP endpoint; send JSON-RPC requests with POST.", {
     status: 405,
     headers: { Allow: "POST", "Cache-Control": "no-store" },

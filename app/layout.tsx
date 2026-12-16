@@ -4,6 +4,7 @@ import "./globals.css";
 import LayoutWrapper from "@/components/LayoutWrapper";
 import SeoStructuredData from "@/components/seo/StructuredData";
 import { getSeoMetadata } from "@/lib/seo";
+import Script from "next/script";
 
 const baseMetadata: Metadata = {
   title: {
@@ -64,8 +65,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <SeoStructuredData />
         <meta name="google-site-verification" content="4Pbvvp7u8ymUTbtietI_J_9ruHzdrzbDCRZofhLI2V4" />
+        <meta name="google-site-verification" content="kE8-CpuC_kyrwTtEQOUF5ogmAn4pgTmMmKWkqCrr0gI" />
       </head>
       <body suppressHydrationWarning={true} className="overflow-x-hidden antialiased">
+        <Script id="google-tag-manager" strategy="afterInteractive">
+          {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-MQL2FG32');`}
+        </Script>
         <LayoutWrapper>{children}</LayoutWrapper>
       </body>
     </html>

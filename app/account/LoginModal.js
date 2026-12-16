@@ -126,8 +126,8 @@ export default function LoginModal({ isOpen, onClose, onSignup, onForgot }) {
         {/* ── Tabs: Password |  Email ── */}
         <div className="flex border-b border-gray-200 mb-6">
           {[
-            { key: "password", label: "Password" },
-            { key: "email", label: "Email" },
+            { key: "password", label: "Login with Password" },
+            //{ key: "email", label: "Email" },
           ].map(({ key, label }) => (
             <button key={key} onClick={() => setTab(key)} className="flex-1 pb-3 text-sm font-semibold relative transition-colors" style={{ color: tab === key ? "#266A3F" : "#9CA3AF" }}>
               {label}
