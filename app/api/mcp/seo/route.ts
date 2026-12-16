@@ -97,12 +97,19 @@ function writeEnabled() {
 function validOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return true;
-  const allowed = new Set([new URL(request.url).origin]);
+  const allowed = new Set([new URL(request.url).origin, MCP_OAUTH_ISSUER]);
   for (const value of (process.env.SEO_MCP_ALLOWED_ORIGINS || "").split(",")) {
     const trimmed = value.trim();
     if (trimmed) allowed.add(trimmed);
   }
-  return allowed.has(origin);
+  if (allowed.has(origin)) return true;
+  // ChatGPT may send its generated connector origin for remote MCP calls.
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === "https:" && (parsed.hostname === "chatgpt.com" || parsed.hostname.endsWith(".chatgpt.com") || parsed.hostname === "chat.openai.com" || parsed.hostname.endsWith(".chat.openai.com"));
+  } catch {
+    return false;
+  }
 }
 
 function response(body: unknown, status = 200, protocolVersion = PROTOCOL_VERSION, extraHeaders: Record<string, string> = {}) {

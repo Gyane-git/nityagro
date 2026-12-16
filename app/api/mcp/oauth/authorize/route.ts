@@ -38,8 +38,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: "MCP OAuth is not configured on this server." }, { status: 503 });
   }
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
-    return NextResponse.json({ success: false, message: "Origin is not allowed." }, { status: 403 });
+  if (origin) {
+    const allowedOrigins = new Set([new URL(request.url).origin]);
+    try {
+      allowedOrigins.add(new URL(process.env.MCP_OAUTH_ISSUER!).origin);
+    } catch {}
+    if (!allowedOrigins.has(origin)) {
+      return NextResponse.json({ success: false, message: "Origin is not allowed." }, { status: 403 });
+    }
   }
   try {
     const body = await request.json();
