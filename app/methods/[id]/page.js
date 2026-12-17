@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Banner from "../components/Banner";
 import ColdPressedFlour from "../components/ColdPressedFlour";
 import SeedToBottle from "../components/SeedToBottle";
@@ -14,12 +15,12 @@ export default async function MethodPage({ params }) {
         <div className="text-center p-12 bg-white rounded-3xl shadow-xl border border-gray-100">
           <h1 className="text-4xl font-bold text-[#1a1a1a] mb-4">404</h1>
           <p className="text-gray-600 mb-8">Oops! Method not found.</p>
-          <a
+          <Link
             href="/"
             className="px-8 py-3 bg-[#00462C] text-white rounded-full font-semibold hover:bg-[#003622] transition-colors"
           >
             Back to Home
-          </a>
+          </Link>
         </div>
       </div>
     );

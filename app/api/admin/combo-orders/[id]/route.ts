@@ -1,6 +1,28 @@
 import { prisma } from "@/lib/prisma";
-import { resolveComboItems } from "@/lib/comboItems";
+import { resolveComboItems, type ResolvedComboItem } from "@/lib/comboItems";
 import { NextResponse } from "next/server";
+
+type ComboImageInput = { isMain?: boolean; imageUrl?: string | null };
+type ComboProductInput = {
+  comboCode?: string | null;
+  comboName?: string | null;
+  comboPrice?: unknown;
+  productImages?: ComboImageInput[];
+  comboItems?: ResolvedComboItem[];
+};
+type ComboOrderInput = {
+  comboOrderId: bigint;
+  orderStatus?: string | null;
+  paymentStatus?: string | null;
+  totalAmount?: unknown;
+  productTotal?: unknown;
+  deliveryCharge?: unknown;
+  quantity?: unknown;
+  unitPrice?: unknown;
+  createdAt?: Date | null;
+  users?: { name?: string | null; email?: string | null; phone?: string | null } | null;
+  comboProduct?: ComboProductInput | null;
+};
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -20,17 +42,17 @@ function normalizePaymentStatus(value: string | null | undefined) {
   return status;
 }
 
-function getMainImage(combo: any) {
+function getMainImage(combo: ComboProductInput) {
   const images = Array.isArray(combo?.productImages) ? combo.productImages : [];
-  return images.find((image: any) => image.isMain)?.imageUrl || images[0]?.imageUrl || "/no-image.png";
+  return images.find((image) => image.isMain)?.imageUrl || images[0]?.imageUrl || "/no-image.png";
 }
 
-function mapComboOrder(order: any, statusOverride?: string) {
+function mapComboOrder(order: ComboOrderInput, statusOverride?: string) {
   const combo = order.comboProduct || {};
   const comboItems = Array.isArray(combo.comboItems) ? combo.comboItems : [];
   const paymentStatus = normalizePaymentStatus(order.paymentStatus);
   const comboDisplayName = comboItems.length
-    ? comboItems.map((item: any) => item.name).join(", ")
+    ? comboItems.map((item) => item.name).join(", ")
     : combo.comboName || "Combo Product";
   return {
     id: order.comboOrderId.toString(),
@@ -122,6 +144,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (body?.paymentStatus) data.paymentStatus = String(body.paymentStatus).toUpperCase();
     await prisma.comboOrders.update({ where: { comboOrderId: BigInt(id) }, data });
     const updated = await getComboOrder(id);
+    if (!updated) return NextResponse.json({ success: false, message: "Combo order not found" }, { status: 404, headers: corsHeaders });
     const override = await getComboStatusOverride(BigInt(id));
     return NextResponse.json({ success: true, message: "Combo order updated successfully", data: mapComboOrder(updated, override) }, { status: 200, headers: corsHeaders });
   } catch (error) {

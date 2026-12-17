@@ -161,10 +161,10 @@ function ProductCard({ product }) {
         </div>
       )}
 
-      <Link href={`/products/${product.id}`} className="flex flex-col flex-1 min-h-0">
+      <Link href={`/products/${product.slug || product.id}`} className="flex flex-col flex-1 min-h-0">
         {/* Image */}
 
-        <div className="relative w-full aspect-4/3 bg-gray-50 flex items-center justify-center">{!error ? <img src={normalizeImageSrc(product.image, "/no-image.png")} alt={product.name} className="absolute inset-0 w-full h-full object-contain p-4" onError={() => setError(true)} /> : <div className="text-gray-500 text-sm font-semibold text-center px-2">{product.name}</div>}</div>
+        <div className="relative w-full aspect-4/3 bg-gray-50 flex items-center justify-center">{!error ? <img src={normalizeImageSrc(product.image, "/no-image.png")} alt={product.imageAltText || product.name} className="absolute inset-0 w-full h-full object-contain p-4" onError={() => setError(true)} /> : <div className="text-gray-500 text-sm font-semibold text-center px-2">{product.name}</div>}</div>
 
         {/* Info */}
         <div className="flex flex-col flex-1 px-3 pt-2.5 pb-3">

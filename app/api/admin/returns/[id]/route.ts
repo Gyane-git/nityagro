@@ -23,7 +23,7 @@ export async function OPTIONS() {
   return new Response(null, { status: 200, headers: corsHeaders });
 }
 
-async function patchComboReturn(rawId: string, nextStatus: string, body: any) {
+async function patchComboReturn(rawId: string, nextStatus: string) {
   const returnId = BigInt(rawId.replace(/^combo-/i, ""));
 
   const current = await prisma.comboOrderReturn.findUnique({
@@ -108,7 +108,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     if (/^combo-\d+$/i.test(id)) {
-      return patchComboReturn(id, nextStatus, body);
+      return patchComboReturn(id, nextStatus);
     }
 
     const returnId = BigInt(id);

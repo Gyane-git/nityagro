@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getPublicUploadDir } from "@/lib/uploadPaths";
+import { sanitizeRichOrPlainInput } from "@/lib/htmlSanitizer";
+import { cleanSeoText, slugify } from "@/lib/seoHelpers";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -88,6 +90,12 @@ function toResponseBanner(row: {
   bannerImageforMobile: string | null;
   cardImage: string | null;
   bannerStatus: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  focusKeyword: string | null;
+  webImageAltText: string | null;
+  mobileImageAltText: string | null;
+  cardImageAltText: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -100,6 +108,12 @@ function toResponseBanner(row: {
     bannerImageforMobile: row.bannerImageforMobile,
     cardImage: row.cardImage,
     bannerStatus: row.bannerStatus,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    focusKeyword: row.focusKeyword,
+    webImageAltText: row.webImageAltText,
+    mobileImageAltText: row.mobileImageAltText,
+    cardImageAltText: row.cardImageAltText,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     // Backward-compatible keys for existing admin UI
@@ -148,19 +162,32 @@ export async function POST(req: Request) {
     let bannerImageforMobile: string | null = null;
     let cardImage: string | null = null;
     let bannerStatus = true;
+    let seoTitle: string | null = null;
+    let seoDescription: string | null = null;
+    let focusKeyword: string | null = null;
+    let webImageAltText: string | null = null;
+    let mobileImageAltText: string | null = null;
+    let cardImageAltText: string | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
 
       bannerName =
         String(formData.get("bannerName") || formData.get("title") || "").trim();
-      slug = toOptionalString(formData.get("slug"));
-      bannerDescription = toOptionalString(
-        formData.get("bannerDescription") || formData.get("description"),
+      const rawSlug = toOptionalString(formData.get("slug"));
+      slug = rawSlug ? slugify(rawSlug) || null : null;
+      bannerDescription = sanitizeRichOrPlainInput(
+        String(formData.get("bannerDescription") || formData.get("description") || ""),
       );
       bannerStatus =
         toOptionalBoolean(formData.get("bannerStatus") || formData.get("isActive")) ??
         true;
+      seoTitle = cleanSeoText(formData.get("seoTitle"), 255);
+      seoDescription = cleanSeoText(formData.get("seoDescription"), 2000);
+      focusKeyword = cleanSeoText(formData.get("focusKeyword"), 255);
+      webImageAltText = cleanSeoText(formData.get("webImageAltText"), 500);
+      mobileImageAltText = cleanSeoText(formData.get("mobileImageAltText"), 500);
+      cardImageAltText = cleanSeoText(formData.get("cardImageAltText"), 500);
 
       const webFile = formData.get("bannerImageforWeb") || formData.get("image");
       const mobileFile = formData.get("bannerImageforMobile");
@@ -178,12 +205,21 @@ export async function POST(req: Request) {
     } else {
       const body = (await req.json()) as Record<string, unknown>;
       bannerName = String(body.bannerName ?? body.title ?? "").trim();
-      slug = toOptionalString(body.slug);
-      bannerDescription = toOptionalString(body.bannerDescription ?? body.description);
+      const rawSlug = toOptionalString(body.slug);
+      slug = rawSlug ? slugify(rawSlug) || null : null;
+      bannerDescription = sanitizeRichOrPlainInput(
+        String(body.bannerDescription ?? body.description ?? ""),
+      );
       bannerImageforWeb = toOptionalString(body.bannerImageforWeb ?? body.imageUrl);
       bannerImageforMobile = toOptionalString(body.bannerImageforMobile);
       cardImage = toOptionalString(body.cardImage);
       bannerStatus = toOptionalBoolean(body.bannerStatus ?? body.isActive) ?? true;
+      seoTitle = cleanSeoText(body.seoTitle, 255);
+      seoDescription = cleanSeoText(body.seoDescription, 2000);
+      focusKeyword = cleanSeoText(body.focusKeyword, 255);
+      webImageAltText = cleanSeoText(body.webImageAltText, 500);
+      mobileImageAltText = cleanSeoText(body.mobileImageAltText, 500);
+      cardImageAltText = cleanSeoText(body.cardImageAltText, 500);
     }
 
     if (!bannerName) {
@@ -202,6 +238,12 @@ export async function POST(req: Request) {
         bannerImageforMobile,
         cardImage,
         bannerStatus,
+        seoTitle,
+        seoDescription,
+        focusKeyword,
+        webImageAltText,
+        mobileImageAltText,
+        cardImageAltText,
       },
     });
 

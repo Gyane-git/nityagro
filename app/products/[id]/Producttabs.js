@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import RichTextContent from "@/components/RichTextContent";
 
 const TABS = ["Product Details", "Nutritional Information", "Cooking instructions/ Usage", "Storage Instructions"];
 
@@ -32,7 +33,10 @@ export default function ProductTabs({ product }) {
 
       {/* ── Content ── */}
       <div className="pt-4 sm:pt-6 pb-4">
-        <div className="text-xs sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">{content[active]}</div>
+        <RichTextContent
+          content={content[active]}
+          className="text-xs sm:text-sm text-gray-700 leading-relaxed"
+        />
       </div>
 
       <style jsx global>{`

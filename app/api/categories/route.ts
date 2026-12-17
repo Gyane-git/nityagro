@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { sanitizeRichOrPlainInput } from "@/lib/htmlSanitizer";
+import { cleanSeoText, cleanSeoUrl, slugify } from "@/lib/seoHelpers";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +53,16 @@ export async function GET() {
         categoryLogo: true,
         categoryBanner: true,
         categoryStatus: true,
+        seoTitle: true,
+        seoDescription: true,
+        focusKeyword: true,
+        canonicalUrl: true,
+        openGraphTitle: true,
+        openGraphDescription: true,
+        openGraphImage: true,
+        imageAltText: true,
+        logoAltText: true,
+        bannerAltText: true,
       },
       orderBy: { categoryId: "asc" },
     });
@@ -202,9 +214,6 @@ export async function POST(req: Request) {
     if (isOmsSyncPayload) {
       const incomingNameSet = new Set(
         incomingRows.map((row) => normalizeName(row.categoryName)),
-      );
-      const incomingByName = new Map(
-        incomingRows.map((row) => [normalizeName(row.categoryName), row]),
       );
       const omsProducts = Array.isArray(products)
         ? products
@@ -582,6 +591,16 @@ export async function PUT(req: Request) {
       categoryLogo,
       categoryBanner,
       categoryStatus,
+      seoTitle,
+      seoDescription,
+      focusKeyword,
+      canonicalUrl,
+      openGraphTitle,
+      openGraphDescription,
+      openGraphImage,
+      imageAltText,
+      logoAltText,
+      bannerAltText,
     } = body;
 
     if (!categoryId) {
@@ -607,13 +626,10 @@ export async function PUT(req: Request) {
       where: { categoryId: BigInt(categoryId) },
       data: {
         ...(slug !== undefined && {
-          slug: typeof slug === "string" ? slug.trim() || null : null,
+          slug: typeof slug === "string" && slug.trim() ? slugify(slug) || null : null,
         }),
         ...(categoryDescription !== undefined && {
-          categoryDescription:
-            typeof categoryDescription === "string"
-              ? categoryDescription.trim() || null
-              : null,
+          categoryDescription: sanitizeRichOrPlainInput(categoryDescription),
         }),
         ...(categoryImage !== undefined && {
           categoryImage: normalizeCategoryAssetUrl(categoryImage),
@@ -626,6 +642,36 @@ export async function PUT(req: Request) {
         }),
         ...(categoryStatus !== undefined && {
           categoryStatus: Boolean(categoryStatus),
+        }),
+        ...(seoTitle !== undefined && {
+          seoTitle: cleanSeoText(seoTitle, 255),
+        }),
+        ...(seoDescription !== undefined && {
+          seoDescription: cleanSeoText(seoDescription, 2000),
+        }),
+        ...(focusKeyword !== undefined && {
+          focusKeyword: cleanSeoText(focusKeyword, 255),
+        }),
+        ...(canonicalUrl !== undefined && {
+          canonicalUrl: cleanSeoUrl(canonicalUrl, true),
+        }),
+        ...(openGraphTitle !== undefined && {
+          openGraphTitle: cleanSeoText(openGraphTitle, 255),
+        }),
+        ...(openGraphDescription !== undefined && {
+          openGraphDescription: cleanSeoText(openGraphDescription, 2000),
+        }),
+        ...(openGraphImage !== undefined && {
+          openGraphImage: cleanSeoUrl(openGraphImage, true),
+        }),
+        ...(imageAltText !== undefined && {
+          imageAltText: cleanSeoText(imageAltText, 500),
+        }),
+        ...(logoAltText !== undefined && {
+          logoAltText: cleanSeoText(logoAltText, 500),
+        }),
+        ...(bannerAltText !== undefined && {
+          bannerAltText: cleanSeoText(bannerAltText, 500),
         }),
       },
     });

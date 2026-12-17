@@ -1,6 +1,11 @@
-"use client";
+import { unstable_noStore as noStore } from "next/cache";
+import RichTextContent from "@/components/RichTextContent";
+import JsonLd from "@/components/seo/JsonLd";
+import { getCompanyInfoRecord } from "@/lib/companyInfo";
+import { buildBreadcrumbJsonLd } from "@/lib/seoHelpers";
 
-import { subtitle } from "crypto";
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const DELIVERY_ZONES = [
   {
@@ -93,15 +98,24 @@ const LeafIcon = () => (
   </svg>
 );
 
-export default function ShippingPage() {
+export default async function ShippingPage() {
+  noStore();
+  const info = await getCompanyInfoRecord();
+  const customContent = info?.shippingPolicy?.trim() || "";
+
   return (
     <main
       style={{
         minHeight: "100vh",
-        
         fontFamily: "'Georgia', 'Times New Roman', serif",
       }}
     >
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", url: "/" },
+          { name: "Shipping Policy", url: "/shipping-policy" },
+        ])}
+      />
       {/* ── Hero Header ── */}
       <section
         style={{
@@ -170,7 +184,7 @@ export default function ShippingPage() {
           }}
         >
           We ship across Nepal in protective, plastic-free packaging — usually
-          within a week. Here's everything you need to know about how your order
+          within a week. Here&apos;s everything you need to know about how your order
           travels.
         </p>
 
@@ -312,6 +326,11 @@ export default function ShippingPage() {
           padding: "16px 40px 64px",
         }}
       >
+        {customContent ? (
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-10 shadow-sm font-sans mt-6">
+            <RichTextContent content={customContent} className="text-sm sm:text-base text-gray-700 leading-relaxed" />
+          </div>
+        ) : (
         <div style={{ display: "flex", flexDirection: "column" }}>
           {SECTIONS.map((section, idx) => {
             const isLast = idx === SECTIONS.length - 1;
@@ -432,6 +451,7 @@ export default function ShippingPage() {
             );
           })}
         </div>
+        )}
       </section>
     </main>
   );

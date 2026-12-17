@@ -1,4 +1,11 @@
-"use client";
+import { unstable_noStore as noStore } from "next/cache";
+import RichTextContent from "@/components/RichTextContent";
+import JsonLd from "@/components/seo/JsonLd";
+import { getCompanyInfoRecord } from "@/lib/companyInfo";
+import { buildBreadcrumbJsonLd } from "@/lib/seoHelpers";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const SECTIONS = [
   {
@@ -60,9 +67,19 @@ const LeafIcon = () => (
   </svg>
 );
 
-export default function PrivacyPolicyPage() {
+export default async function PrivacyPolicyPage() {
+  noStore();
+  const info = await getCompanyInfoRecord();
+  const customContent = info?.privacyPolicy?.trim() || "";
+
   return (
     <main style={{ minHeight: "100vh", fontFamily: "'Georgia', 'Times New Roman', serif" }}>
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", url: "/" },
+          { name: "Privacy Policy", url: "/privacy-policy" },
+        ])}
+      />
 
       {/* ── Hero Header ── */}
       <section
@@ -122,6 +139,11 @@ export default function PrivacyPolicyPage() {
 
       {/* ── Sections ── */}
       <section className="mx-auto px-6 py-14 " style={{ maxWidth: "1240px" }}>
+        {customContent ? (
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-10 shadow-sm font-sans">
+            <RichTextContent content={customContent} className="text-sm sm:text-base text-gray-700 leading-relaxed" />
+          </div>
+        ) : (
         <div className="flex flex-col gap-12">
           {SECTIONS.map((section, idx) => (
             <div key={idx} className="flex gap-6 items-start">
@@ -200,6 +222,7 @@ export default function PrivacyPolicyPage() {
             </div>
           ))}
         </div>
+        )}
       </section>
 
       

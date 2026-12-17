@@ -25,20 +25,34 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const loadUsers = async () => {
-    setLoading(true);
+  const fetchUsersData = async () => {
     const response = await fetch("/api/users", { cache: "no-store" });
     const payload = await response.json().catch(() => ({}));
     if (response.status === 401 || response.status === 403) {
       toast.error("Only super admin can manage users");
       router.replace("/admin/dashboard");
-      return;
+      return null;
     }
-    setUsers(payload.data || []);
+    return payload.data || [];
+  };
+
+  const loadUsers = async () => {
+    setLoading(true);
+    const data = await fetchUsersData();
+    if (data) setUsers(data);
     setLoading(false);
   };
 
-  useEffect(() => { loadUsers(); }, []);
+  useEffect(() => {
+    const run = async () => {
+      setLoading(true);
+      const data = await fetchUsersData();
+      if (data) setUsers(data);
+      setLoading(false);
+    };
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const togglePermission = (key) => {
     setForm((current) => ({

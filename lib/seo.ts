@@ -1,11 +1,13 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { stripHtmlToText } from "@/lib/htmlSanitizer";
 
 export const PUBLIC_SEO_ROUTES = [
   { path: "/", title: "Home", pageType: "website", description: "Explore Nityagro's natural and traditionally processed food products." },
   { path: "/products", title: "Products", pageType: "product", description: "Explore Nityagro products and find natural food essentials for your home." },
   { path: "/combo-products", title: "Combo Products", pageType: "product", description: "Explore value bundles and product combinations from Nityagro." },
+  { path: "/blog", title: "Nityagro Blog", pageType: "website", description: "Read stories, recipes, sourcing insights, and wellness guides from Nityagro." },
   { path: "/about", title: "About Nityagro", pageType: "website", description: "Learn about Nityagro and our approach to sourcing and making food products." },
   { path: "/philosophy", title: "Our Philosophy", pageType: "website", description: "Learn about Nityagro's values, sourcing, and approach to good food." },
   { path: "/faqs", title: "Frequently Asked Questions", pageType: "faq", description: "Find answers to common questions about Nityagro products and orders." },
@@ -92,9 +94,21 @@ export const getSeoPage = cache(async (value: string): Promise<SeoPageData | nul
     const idOrCode = decodeURIComponent(productMatch[1]);
     const product = await prisma.products.findFirst({
       where: /^\d+$/.test(idOrCode)
-        ? { OR: [{ productId: BigInt(idOrCode) }, { productCode: idOrCode }], productStatus: true }
-        : { productCode: idOrCode, productStatus: true },
-      select: { productName: true, subGroupName: true, productDescription: true },
+        ? { OR: [{ productId: BigInt(idOrCode) }, { productCode: idOrCode }, { slug: idOrCode }], productStatus: true }
+        : { OR: [{ productCode: idOrCode }, { slug: idOrCode }], productStatus: true },
+      select: {
+        productName: true,
+        subGroupName: true,
+        productDescription: true,
+        seoTitle: true,
+        seoDescription: true,
+        focusKeyword: true,
+        canonicalUrl: true,
+        openGraphTitle: true,
+        openGraphDescription: true,
+        openGraphImage: true,
+        pImage: true,
+      },
     });
     if (product) {
       const title = product.subGroupName || product.productName;
@@ -102,20 +116,107 @@ export const getSeoPage = cache(async (value: string): Promise<SeoPageData | nul
         path,
         status: "published" as const,
         pageType: "product",
-        seoTitle: null,
-        seoDescription: null,
-        focusKeyword: null,
+        seoTitle: product.seoTitle || null,
+        seoDescription: product.seoDescription || null,
+        focusKeyword: product.focusKeyword || null,
         keywords: null,
-        canonicalUrl: null,
+        canonicalUrl: product.canonicalUrl || null,
         noIndex: false,
         noFollow: false,
-        openGraphTitle: null,
-        openGraphDescription: null,
-        openGraphImage: null,
+        openGraphTitle: product.openGraphTitle || null,
+        openGraphDescription: product.openGraphDescription || null,
+        openGraphImage: product.openGraphImage || product.pImage || null,
         twitterCard: "summary_large_image",
         schemaJson: null,
         fallbackTitle: `${title} | Nityagro`,
-        fallbackDescription: product.productDescription || `Explore ${title} from Nityagro.`,
+        fallbackDescription: stripHtmlToText(product.productDescription) || `Explore ${title} from Nityagro.`,
+      };
+    }
+  }
+
+  const comboMatch = path.match(/^\/combo-products\/([^/]+)$/);
+  if (comboMatch) {
+    const idOrSlug = decodeURIComponent(comboMatch[1]);
+    const combo = await prisma.comboProduct.findFirst({
+      where: /^\d+$/.test(idOrSlug)
+        ? { OR: [{ comboProductId: BigInt(idOrSlug) }, { comboCode: idOrSlug }, { slug: idOrSlug }], comboStatus: true }
+        : { OR: [{ comboCode: idOrSlug }, { slug: idOrSlug }], comboStatus: true },
+      select: {
+        comboName: true,
+        comboDescription: true,
+        seoTitle: true,
+        seoDescription: true,
+        focusKeyword: true,
+        canonicalUrl: true,
+        openGraphTitle: true,
+        openGraphDescription: true,
+        openGraphImage: true,
+      },
+    });
+    if (combo) {
+      return {
+        path,
+        status: "published" as const,
+        pageType: "product",
+        seoTitle: combo.seoTitle || null,
+        seoDescription: combo.seoDescription || null,
+        focusKeyword: combo.focusKeyword || null,
+        keywords: null,
+        canonicalUrl: combo.canonicalUrl || null,
+        noIndex: false,
+        noFollow: false,
+        openGraphTitle: combo.openGraphTitle || null,
+        openGraphDescription: combo.openGraphDescription || null,
+        openGraphImage: combo.openGraphImage || null,
+        twitterCard: "summary_large_image",
+        schemaJson: null,
+        fallbackTitle: `${combo.comboName} | Nityagro`,
+        fallbackDescription: stripHtmlToText(combo.comboDescription) || `Explore ${combo.comboName} from Nityagro.`,
+      };
+    }
+  }
+
+  const blogMatch = path.match(/^\/blog\/([^/]+)$/);
+  if (blogMatch) {
+    const slug = decodeURIComponent(blogMatch[1]);
+    const post = await prisma.blogPost.findFirst({
+      where: { slug, status: "published" },
+      select: {
+        title: true,
+        excerpt: true,
+        content: true,
+        coverImage: true,
+        seoTitle: true,
+        seoDescription: true,
+        focusKeyword: true,
+        canonicalUrl: true,
+        openGraphTitle: true,
+        openGraphDescription: true,
+        openGraphImage: true,
+        noIndex: true,
+        noFollow: true,
+        schemaJson: true,
+      },
+    });
+    if (post) {
+      return {
+        path,
+        status: "published" as const,
+        pageType: "article",
+        seoTitle: post.seoTitle || null,
+        seoDescription: post.seoDescription || null,
+        focusKeyword: post.focusKeyword || null,
+        keywords: null,
+        canonicalUrl: post.canonicalUrl || null,
+        noIndex: post.noIndex,
+        noFollow: post.noFollow,
+        openGraphTitle: post.openGraphTitle || null,
+        openGraphDescription: post.openGraphDescription || null,
+        openGraphImage: post.openGraphImage || post.coverImage || null,
+        twitterCard: "summary_large_image",
+        schemaJson: post.schemaJson || null,
+        fallbackTitle: `${post.title} | Nityagro Blog`,
+        fallbackDescription: stripHtmlToText(post.excerpt || post.content).slice(0, 160) || post.title,
       };
     }
   }

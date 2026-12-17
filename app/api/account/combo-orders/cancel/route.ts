@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
-import { resolveComboItems, restoreComboItemsStock } from "@/lib/comboItems";
+import { resolveComboItems, restoreComboItemsStock, type ResolvedComboItem } from "@/lib/comboItems";
 import { cancelOmsOrderSafely } from "@/lib/omsOrderSync";
 import { refreshLocalStockFromOms } from "@/lib/omsStock";
+
+type DbClient = PrismaClient | Prisma.TransactionClient;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,10 +21,10 @@ export async function OPTIONS() {
   return new Response(null, { status: 200, headers: corsHeaders });
 }
 
-function buildComboItemsSummary(items: any[]) {
+function buildComboItemsSummary(items: ResolvedComboItem[]) {
   const summary = (Array.isArray(items) ? items : [])
     .map((item) => {
-      const code = String(item?.code || item?.pCode || item?.productCode || "").trim();
+      const code = String(item?.code || item?.pCode || "").trim();
       const name = String(item?.name || item?.variationName || item?.productName || code).trim();
       return [code, name].filter(Boolean).join(":");
     })
@@ -32,7 +35,7 @@ function buildComboItemsSummary(items: any[]) {
   return `${summary.slice(0, MAX_COMBO_ITEMS_LENGTH - 3)}...`;
 }
 
-async function findExistingCancellation(client: any, comboOrderId: bigint, userId: bigint) {
+async function findExistingCancellation(client: DbClient, comboOrderId: bigint, userId: bigint) {
   if (client.comboOrderCancellation?.findFirst) {
     return client.comboOrderCancellation.findFirst({
       where: { comboOrderId, userId },
@@ -50,7 +53,7 @@ async function findExistingCancellation(client: any, comboOrderId: bigint, userI
 }
 
 async function createCancellation(
-  client: any,
+  client: DbClient,
   data: {
     comboOrderId: bigint;
     userId: bigint;

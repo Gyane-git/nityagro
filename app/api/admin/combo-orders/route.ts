@@ -1,7 +1,30 @@
 import { prisma } from "@/lib/prisma";
-import { resolveComboItems } from "@/lib/comboItems";
+import { resolveComboItems, type ResolvedComboItem } from "@/lib/comboItems";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+
+type ComboImageInput = { isMain?: boolean; imageUrl?: string | null };
+type ComboProductInput = {
+  comboCode?: string | null;
+  comboName?: string | null;
+  comboPrice?: unknown;
+  productCodes?: string | null;
+  productImages?: ComboImageInput[];
+  comboItems?: ResolvedComboItem[];
+};
+type ComboOrderInput = {
+  comboOrderId: bigint;
+  orderStatus?: string | null;
+  paymentStatus?: string | null;
+  totalAmount?: unknown;
+  productTotal?: unknown;
+  deliveryCharge?: unknown;
+  quantity?: unknown;
+  unitPrice?: unknown;
+  createdAt: Date;
+  users?: { name?: string | null; email?: string | null; phone?: string | null } | null;
+  comboProduct?: ComboProductInput | null;
+};
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,22 +46,22 @@ function normalizePaymentStatus(value: string | null | undefined) {
   return "unpaid";
 }
 
-function getMainImage(combo: any) {
+function getMainImage(combo: ComboProductInput) {
   const images = Array.isArray(combo?.productImages) ? combo.productImages : [];
-  return images.find((image: any) => image.isMain)?.imageUrl || images[0]?.imageUrl || "/no-image.png";
+  return images.find((image) => image.isMain)?.imageUrl || images[0]?.imageUrl || "/no-image.png";
 }
 
-function mapComboOrder(order: any, statusOverride?: string) {
+function mapComboOrder(order: ComboOrderInput, statusOverride?: string) {
   const combo = order.comboProduct || {};
   const comboItems = Array.isArray(combo.comboItems) ? combo.comboItems : [];
   const productCodes = comboItems.length
-    ? comboItems.map((item: any) => item.code)
+    ? comboItems.map((item) => item.code)
     : String(combo.productCodes || "").split(",").map((code) => code.trim()).filter(Boolean);
   const orderStatus = normalizeOrderStatus(statusOverride || order.orderStatus);
   const paymentStatus = normalizePaymentStatus(order.paymentStatus);
   const firstComboItem = comboItems[0];
   const comboDisplayName = comboItems.length
-    ? comboItems.map((item: any) => item.name).join(", ")
+    ? comboItems.map((item) => item.name).join(", ")
     : combo.comboName || "Combo Product";
 
   return {
@@ -69,12 +92,12 @@ async function getComboStatusOverrides(orderIds: bigint[]) {
 
   const overrides = new Map<string, string>();
   try {
-    const cancellations = await prisma.$queryRaw`
+    const cancellations = await prisma.$queryRaw<Array<{ comboOrderId: bigint }>>`
       SELECT comboOrderId
       FROM comboOrderCancellation
       WHERE comboOrderId IN (${Prisma.join(orderIds)})
     `;
-    const returns = await prisma.$queryRaw`
+    const returns = await prisma.$queryRaw<Array<{ comboOrderId: bigint }>>`
       SELECT cor.comboOrderId
       FROM comboOrderReturn cor
       INNER JOIN comboOrders co ON co.comboOrderId = cor.comboOrderId
@@ -83,12 +106,12 @@ async function getComboStatusOverrides(orderIds: bigint[]) {
     `;
 
     if (Array.isArray(cancellations)) {
-      cancellations.forEach((row: any) => {
+      cancellations.forEach((row) => {
         overrides.set(String(row.comboOrderId), "cancelled");
       });
     }
     if (Array.isArray(returns)) {
-      returns.forEach((row: any) => {
+      returns.forEach((row) => {
         overrides.set(String(row.comboOrderId), "returns");
       });
     }

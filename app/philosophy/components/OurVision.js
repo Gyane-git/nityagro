@@ -34,7 +34,7 @@ export default function Vision() {
 
           <blockquote className="border-l-[2.5px] border-[#c9963a] pl-4 sm:pl-5 mt-6 lg:mt-7">
             <p className="text-[16px] sm:text-[17px] lg:text-[19px] italic font-normal text-white/90 leading-[1.55]" style={{ fontFamily: "var(--font-garamond)" }}>
-              "The first step to health begins in the kitchen."
+              &ldquo;The first step to health begins in the kitchen.&rdquo;
             </p>
           </blockquote>
         </div>

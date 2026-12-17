@@ -40,7 +40,7 @@ export async function GET(
     const category = isNumericId
       ? await prisma.products.findFirst({
           where: {
-            OR: [{ productId: BigInt(id) }, { productCode: id }],
+            OR: [{ productId: BigInt(id) }, { productCode: id }, { slug: id }],
           },
           include: {
             images: {
@@ -50,11 +50,17 @@ export async function GET(
               where: { reviewStatus: true },
               orderBy: { createdAt: "desc" },
               include: { users: { select: { name: true } } },
+            },
+            faqs: {
+              where: { faqStatus: true },
+              orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
             },
           },
         })
-      : await prisma.products.findUnique({
-          where: { productCode: id },
+      : await prisma.products.findFirst({
+          where: {
+            OR: [{ productCode: id }, { slug: id }],
+          },
           include: {
             images: {
               orderBy: { productImageId: "asc" },
@@ -63,6 +69,10 @@ export async function GET(
               where: { reviewStatus: true },
               orderBy: { createdAt: "desc" },
               include: { users: { select: { name: true } } },
+            },
+            faqs: {
+              where: { faqStatus: true },
+              orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
             },
           },
         });
@@ -108,6 +118,7 @@ export async function GET(
       ? data.images.map((image) => ({
           productImageId: image.productImageId,
           imageUrl: image.imageUrl,
+          altText: image.altText || null,
           isMain: image.isMain,
         }))
       : [];

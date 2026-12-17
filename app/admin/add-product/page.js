@@ -18,16 +18,121 @@ import {
 import toast from "react-hot-toast";
 import useConfirmModalStore from "@/store/confirmModalStore";
 
+const generateProductCode = () => {
+  const prefix = "PRD";
+  const timestamp = Date.now().toString().slice(-8);
+  const random = Math.floor(Math.random() * 1000)
+    .toString()
+    .padStart(3, "0");
+  return `${prefix}${timestamp}${random}`;
+};
+
+const defaultVariant = { weight: "", unit: "gm", price: "", stock: "" };
+
+const createDefaultForm = () => ({
+  // ── model: productCode ──
+  productCode: generateProductCode(),
+
+  // ── model: productName ──
+  productName: "",
+
+  // ── to be added to model ──
+  categoryId: "",
+  categoryName: "",
+
+  // ── to be added to model ──
+  brandId: "",
+  brandName: "",
+
+  // ── model: delivaryTargetDays (typo preserved from model) ──
+  delivaryTargetDays: "",
+
+  // ── to be added to model ──
+  returnDays: "7",
+
+  // ── model: productStatus ──
+  productStatus: true,
+
+  // ── model: flashSale ──
+  flashSale: false,
+
+  // ── model: specialOffer ──
+  specialOffer: false,
+
+  // ── to be added to model ──
+  weeklyProduct: false,
+  todayDeals: false,
+  requiresSerial: true,
+  warrantyAvailable: false,
+
+  // ── model: actualPrice ──
+  actualPrice: "",
+
+  // ── model: SellingPrice (capital S matches Prisma model) ──
+  SellingPrice: "",
+
+  // ── model: availableQuantity ──
+  availableQuantity: "",
+
+  // ── model: stockQuantity ──
+  stockQuantity: "",
+
+  // ── model: productDescription ──
+  productDescription: "",
+
+  // ── model: productVariation (key highlights / specs) ──
+  productVariation: "",
+
+  // ── model: nutritionInfo — saved as JSON.stringify(array) ──
+  nutritionalInformation: [{ name: "", value: "" }],
+
+  // ── model: cookingInstruction — description + uses merged on submit ──
+  cookingDescription: "",
+  cookingRecommendedUses: "",
+
+  // ── model: storageInstruction ──
+  storageInstruction: "",
+
+  // ── to be added to model ──
+  packaging: "",
+  warranty: "",
+  warrantyDays: "",
+
+  // ── to be added to model (JSON array) ──
+  variants: [{ ...defaultVariant }],
+
+  // ── model: productImage ──
+  productImage: null,
+
+  // ── to be added to model ──
+  productImages: [],
+  productCatalog: null,
+});
+
+function SectionHeader({ title, icon: Icon, sectionKey, color = "blue", expanded, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(sectionKey)}
+      className="w-full flex items-center justify-between p-5 text-left hover:bg-gray-50 transition-colors rounded-t-xl"
+    >
+      <div className="flex items-center gap-3">
+        <div className={`p-2 bg-${color}-50 rounded-lg`}>
+          <Icon className={`w-4 h-4 text-${color}-600`} />
+        </div>
+        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+      </div>
+      {expanded ? (
+        <ChevronUp className="w-4 h-4 text-gray-400" />
+      ) : (
+        <ChevronDown className="w-4 h-4 text-gray-400" />
+      )}
+    </button>
+  );
+}
+
 export default function ProductUploadPage() {
   const openConfirm = useConfirmModalStore((state) => state.open);
-  const generateProductCode = () => {
-    const prefix = "PRD";
-    const timestamp = Date.now().toString().slice(-8);
-    const random = Math.floor(Math.random() * 1000)
-      .toString()
-      .padStart(3, "0");
-    return `${prefix}${timestamp}${random}`;
-  };
 
   // ── TODO: Replace with real API calls when /api/categories and /api/brands are ready ──
   const [categories] = useState([
@@ -54,89 +159,7 @@ export default function ProductUploadPage() {
     delivery: true,
   });
 
-  const defaultVariant = { weight: "", unit: "gm", price: "", stock: "" };
-
-  const defaultForm = {
-    // ── model: productCode ──
-    productCode: generateProductCode(),
-
-    // ── model: productName ──
-    productName: "",
-
-    // ── to be added to model ──
-    categoryId: "",
-    categoryName: "",
-
-    // ── to be added to model ──
-    brandId: "",
-    brandName: "",
-
-    // ── model: delivaryTargetDays (typo preserved from model) ──
-    delivaryTargetDays: "",
-
-    // ── to be added to model ──
-    returnDays: "7",
-
-    // ── model: productStatus ──
-    productStatus: true,
-
-    // ── model: flashSale ──
-    flashSale: false,
-
-    // ── model: specialOffer ──
-    specialOffer: false,
-
-    // ── to be added to model ──
-    weeklyProduct: false,
-    todayDeals: false,
-    requiresSerial: true,
-    warrantyAvailable: false,
-
-    // ── model: actualPrice ──
-    actualPrice: "",
-
-    // ── model: SellingPrice (capital S matches Prisma model) ──
-    SellingPrice: "",
-
-    // ── model: availableQuantity ──
-    availableQuantity: "",
-
-    // ── model: stockQuantity ──
-    stockQuantity: "",
-
-    // ── model: productDescription ──
-    productDescription: "",
-
-    // ── model: productVariation (key highlights / specs) ──
-    productVariation: "",
-
-    // ── model: nutritionInfo — saved as JSON.stringify(array) ──
-    nutritionalInformation: [{ name: "", value: "" }],
-
-    // ── model: cookingInstruction — description + uses merged on submit ──
-    cookingDescription: "",
-    cookingRecommendedUses: "",
-
-    // ── model: storageInstruction ──
-    storageInstruction: "",
-
-    // ── to be added to model ──
-    packaging: "",
-    warranty: "",
-    warrantyDays: "",
-
-    // ── to be added to model (JSON array) ──
-    variants: [{ ...defaultVariant }],
-
-    // ── model: productImage ──
-    productImage: null,
-
-    // ── to be added to model ──
-    productImages: [],
-    productCatalog: null,
-  };
-
-  const [formData, setFormData] = useState(defaultForm);
+  const [formData, setFormData] = useState(() => createDefaultForm());
   const [saving, setSaving] = useState(false);
 
   const handleInputChange = (e) => {
@@ -228,7 +251,7 @@ export default function ProductUploadPage() {
       title: "Reset Product Form",
       message: "Are you sure you want to clear all entered product details?",
       onConfirm: () => {
-        setFormData({ ...defaultForm, productCode: generateProductCode() });
+        setFormData(createDefaultForm());
         setActiveDescTab("productDetails");
         toast.success("Product form reset");
       },
@@ -311,7 +334,7 @@ export default function ProductUploadPage() {
       const res = await fetch("/api/products", { method: "POST", body: data });
       const result = await res.json();
       if (res.ok) {
-        setFormData({ ...defaultForm, productCode: generateProductCode() });
+        setFormData(createDefaultForm());
         setActiveDescTab("productDetails");
         toast.success("Product uploaded successfully!", { id: uploadToastId });
       } else {
@@ -338,26 +361,6 @@ export default function ProductUploadPage() {
     "w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-900 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all resize-none bg-white placeholder-gray-400";
   const cardClass =
     "bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden";
-
-  const SectionHeader = ({ title, icon: Icon, sectionKey, color = "blue" }) => (
-    <button
-      type="button"
-      onClick={() => toggleSection(sectionKey)}
-      className="w-full flex items-center justify-between p-5 text-left hover:bg-gray-50 transition-colors rounded-t-xl"
-    >
-      <div className="flex items-center gap-3">
-        <div className={`p-2 bg-${color}-50 rounded-lg`}>
-          <Icon className={`w-4 h-4 text-${color}-600`} />
-        </div>
-        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-      </div>
-      {expandedSections[sectionKey] ? (
-        <ChevronUp className="w-4 h-4 text-gray-400" />
-      ) : (
-        <ChevronDown className="w-4 h-4 text-gray-400" />
-      )}
-    </button>
-  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -400,6 +403,8 @@ export default function ProductUploadPage() {
                 title="Basic Information"
                 icon={Package}
                 sectionKey="basic"
+                expanded={expandedSections.basic}
+                onToggle={toggleSection}
               />
               {expandedSections.basic && (
                 <div className="px-5 pb-5 border-t border-gray-100">
@@ -514,6 +519,8 @@ export default function ProductUploadPage() {
                 icon={Tag}
                 sectionKey="flags"
                 color="purple"
+                expanded={expandedSections.flags}
+                onToggle={toggleSection}
               />
               {expandedSections.flags && (
                 <div className="px-5 pb-5 border-t border-gray-100 mt-0">
@@ -561,6 +568,8 @@ export default function ProductUploadPage() {
                 icon={Info}
                 sectionKey="variants"
                 color="green"
+                expanded={expandedSections.variants}
+                onToggle={toggleSection}
               />
               {expandedSections.variants && (
                 <div className="px-5 pb-5 border-t border-gray-100">
@@ -671,6 +680,8 @@ export default function ProductUploadPage() {
                 icon={FileText}
                 sectionKey="description"
                 color="orange"
+                expanded={expandedSections.description}
+                onToggle={toggleSection}
               />
               {expandedSections.description && (
                 <div className="border-t border-gray-100">
@@ -971,6 +982,8 @@ export default function ProductUploadPage() {
                 icon={Tag}
                 sectionKey="pricing"
                 color="green"
+                expanded={expandedSections.pricing}
+                onToggle={toggleSection}
               />
               {expandedSections.pricing && (
                 <div className="px-5 pb-5 border-t border-gray-100 space-y-3 mt-4">
@@ -1055,6 +1068,8 @@ export default function ProductUploadPage() {
                 icon={Package}
                 sectionKey="delivery"
                 color="blue"
+                expanded={expandedSections.delivery}
+                onToggle={toggleSection}
               />
               {expandedSections.delivery && (
                 <div className="px-5 pb-5 border-t border-gray-100 space-y-3 mt-4">
@@ -1090,7 +1105,7 @@ export default function ProductUploadPage() {
                       className={inputClass}
                     />
                     <p className="text-xs text-gray-400 mt-1">
-                      Shown as "X Days Free Return" on product page
+                      Shown as &ldquo;X Days Free Return&rdquo; on product page
                     </p>
                   </div>
                 </div>
@@ -1104,6 +1119,8 @@ export default function ProductUploadPage() {
                 icon={ImageIcon}
                 sectionKey="media"
                 color="pink"
+                expanded={expandedSections.media}
+                onToggle={toggleSection}
               />
               {expandedSections.media && (
                 <div className="px-5 pb-5 border-t border-gray-100 space-y-4 mt-4">

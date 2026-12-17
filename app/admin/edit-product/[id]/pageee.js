@@ -22,6 +22,28 @@ import {
 import toast from "react-hot-toast";
 import useConfirmModalStore from "@/store/confirmModalStore";
 
+function SectionHeader({ title, icon: Icon, sectionKey, color = "blue", expanded, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(sectionKey)}
+      className="w-full flex items-center justify-between p-5 text-left hover:bg-gray-50 transition-colors rounded-t-xl"
+    >
+      <div className="flex items-center gap-3">
+        <div className={`p-2 bg-${color}-50 rounded-lg`}>
+          <Icon className={`w-4 h-4 text-${color}-600`} />
+        </div>
+        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+      </div>
+      {expanded ? (
+        <ChevronUp className="w-4 h-4 text-gray-400" />
+      ) : (
+        <ChevronDown className="w-4 h-4 text-gray-400" />
+      )}
+    </button>
+  );
+}
+
 export default function ProductEditPage() {
   const openConfirm = useConfirmModalStore((state) => state.open);
   const params = useParams();
@@ -342,26 +364,6 @@ export default function ProductEditPage() {
   const cardClass =
     "bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden";
 
-  const SectionHeader = ({ title, icon: Icon, sectionKey, color = "blue" }) => (
-    <button
-      type="button"
-      onClick={() => toggleSection(sectionKey)}
-      className="w-full flex items-center justify-between p-5 text-left hover:bg-gray-50 transition-colors rounded-t-xl"
-    >
-      <div className="flex items-center gap-3">
-        <div className={`p-2 bg-${color}-50 rounded-lg`}>
-          <Icon className={`w-4 h-4 text-${color}-600`} />
-        </div>
-        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-      </div>
-      {expandedSections[sectionKey] ? (
-        <ChevronUp className="w-4 h-4 text-gray-400" />
-      ) : (
-        <ChevronDown className="w-4 h-4 text-gray-400" />
-      )}
-    </button>
-  );
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -427,6 +429,8 @@ export default function ProductEditPage() {
                 title="Basic Information"
                 icon={Package}
                 sectionKey="basic"
+                expanded={expandedSections.basic}
+                onToggle={toggleSection}
               />
               {expandedSections.basic && (
                 <div className="px-5 pb-5 border-t border-gray-100">
@@ -530,6 +534,8 @@ export default function ProductEditPage() {
                 icon={Tag}
                 sectionKey="flags"
                 color="purple"
+                expanded={expandedSections.flags}
+                onToggle={toggleSection}
               />
               {expandedSections.flags && (
                 <div className="px-5 pb-5 border-t border-gray-100 mt-0">
@@ -577,6 +583,8 @@ export default function ProductEditPage() {
                 icon={Info}
                 sectionKey="variants"
                 color="green"
+                expanded={expandedSections.variants}
+                onToggle={toggleSection}
               />
               {expandedSections.variants && (
                 <div className="px-5 pb-5 border-t border-gray-100">
@@ -687,6 +695,8 @@ export default function ProductEditPage() {
                 icon={FileText}
                 sectionKey="description"
                 color="orange"
+                expanded={expandedSections.description}
+                onToggle={toggleSection}
               />
               {expandedSections.description && (
                 <div className="border-t border-gray-100">
@@ -926,7 +936,7 @@ export default function ProductEditPage() {
                                 <p className="text-xs text-gray-400 mb-2">
                                   Enter each recommended use on a new line.
                                   These appear as bullet points under
-                                  "Recommended Uses:" on the product page.
+                                  &ldquo;Recommended Uses:&rdquo; on the product page.
                                 </p>
                                 <textarea
                                   name="cookingRecommendedUses"
@@ -984,6 +994,8 @@ export default function ProductEditPage() {
                 icon={Tag}
                 sectionKey="pricing"
                 color="green"
+                expanded={expandedSections.pricing}
+                onToggle={toggleSection}
               />
               {expandedSections.pricing && (
                 <div className="px-5 pb-5 border-t border-gray-100 space-y-3 mt-4">
@@ -1060,6 +1072,8 @@ export default function ProductEditPage() {
                 icon={Package}
                 sectionKey="delivery"
                 color="blue"
+                expanded={expandedSections.delivery}
+                onToggle={toggleSection}
               />
               {expandedSections.delivery && (
                 <div className="px-5 pb-5 border-t border-gray-100 space-y-3 mt-4">
@@ -1092,7 +1106,7 @@ export default function ProductEditPage() {
                       className={inputClass}
                     />
                     <p className="text-xs text-gray-400 mt-1">
-                      Shown as "X Days Free Return" on product page
+                      Shown as &ldquo;X Days Free Return&rdquo; on product page
                     </p>
                   </div>
                 </div>
@@ -1106,6 +1120,8 @@ export default function ProductEditPage() {
                 icon={ImageIcon}
                 sectionKey="media"
                 color="pink"
+                expanded={expandedSections.media}
+                onToggle={toggleSection}
               />
               {expandedSections.media && (
                 <div className="px-5 pb-5 border-t border-gray-100 space-y-5 mt-4">

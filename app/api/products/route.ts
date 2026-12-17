@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getPublicUploadDir } from "@/lib/uploadPaths";
 import { refreshLocalStockFromOms } from "@/lib/omsStock";
+import { sanitizeRichOrPlainInput } from "@/lib/htmlSanitizer";
+import { cleanSeoText, cleanSeoUrl, parseProductFaqs, slugify } from "@/lib/seoHelpers";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -216,6 +218,14 @@ export async function GET() {
         availableQuantity: true,
         flashSale: true,
         specialOffer: true,
+        seoTitle: true,
+        seoDescription: true,
+        focusKeyword: true,
+        canonicalUrl: true,
+        openGraphTitle: true,
+        openGraphDescription: true,
+        openGraphImage: true,
+        imageAltText: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -546,7 +556,7 @@ export async function PUT(req: Request) {
 
     const existingProduct = await prisma.products.findUnique({
       where: { productCode },
-      select: { subGroupName: true },
+      select: { productId: true, subGroupName: true },
     });
 
     if (!existingProduct) {
@@ -568,34 +578,94 @@ export async function PUT(req: Request) {
       imagePath = await saveProductImage(productImage, "main");
     }
 
+    const seoUpdates: Record<string, unknown> = {};
+    if (formData.has("slug")) {
+      const rawSlug = String(formData.get("slug") || "").trim();
+      seoUpdates.slug = rawSlug ? slugify(rawSlug) || null : null;
+    }
+    if (formData.has("seoTitle")) {
+      seoUpdates.seoTitle = cleanSeoText(formData.get("seoTitle"), 255);
+    }
+    if (formData.has("seoDescription")) {
+      seoUpdates.seoDescription = cleanSeoText(formData.get("seoDescription"), 2000);
+    }
+    if (formData.has("focusKeyword")) {
+      seoUpdates.focusKeyword = cleanSeoText(formData.get("focusKeyword"), 255);
+    }
+    if (formData.has("canonicalUrl")) {
+      seoUpdates.canonicalUrl = cleanSeoUrl(formData.get("canonicalUrl"), true);
+    }
+    if (formData.has("openGraphTitle")) {
+      seoUpdates.openGraphTitle = cleanSeoText(formData.get("openGraphTitle"), 255);
+    }
+    if (formData.has("openGraphDescription")) {
+      seoUpdates.openGraphDescription = cleanSeoText(formData.get("openGraphDescription"), 2000);
+    }
+    if (formData.has("openGraphImage")) {
+      seoUpdates.openGraphImage = cleanSeoUrl(formData.get("openGraphImage"), true);
+    }
+    if (formData.has("imageAltText")) {
+      seoUpdates.imageAltText = cleanSeoText(formData.get("imageAltText"), 500);
+    }
+    if (formData.has("productFaqs")) {
+      const parsedFaqs = parseProductFaqs(formData.get("productFaqs")).map((item) => ({
+        question: item.question.slice(0, 500),
+        answer: sanitizeRichOrPlainInput(item.answer) || item.answer,
+        isActive: item.isActive !== false,
+      }));
+      seoUpdates.productFaqs = parsedFaqs.length > 0 ? JSON.stringify(parsedFaqs) : null;
+    }
+
+    const sanitizedDescription =
+      productDescription !== null && productDescription !== undefined
+        ? sanitizeRichOrPlainInput(productDescription)
+        : undefined;
+    const sanitizedNutrition =
+      nutritionalInformation !== null && nutritionalInformation !== undefined
+        ? sanitizeRichOrPlainInput(nutritionalInformation)
+        : undefined;
+    const sanitizedCooking =
+      cookingDescription !== null && cookingDescription !== undefined
+        ? sanitizeRichOrPlainInput(cookingDescription)
+        : undefined;
+    const sanitizedStorage =
+      storageInstruction !== null && storageInstruction !== undefined
+        ? sanitizeRichOrPlainInput(storageInstruction)
+        : undefined;
+
     const product = await prisma.products.update({
       where: {
         productCode,
       },
       data: {
-        ...(productDescription !== undefined && {
-          productDescription: productDescription.trim() || null,
+        ...(sanitizedDescription !== undefined && {
+          productDescription: sanitizedDescription,
         }),
 
-        ...(nutritionalInformation !== undefined && {
-          nutritionInfo: nutritionalInformation.trim() || null,
+        ...(sanitizedNutrition !== undefined && {
+          nutritionInfo: sanitizedNutrition,
         }),
 
-        ...(cookingDescription !== undefined && {
-          cookingInstruction: cookingDescription.trim() || null,
+        ...(sanitizedCooking !== undefined && {
+          cookingInstruction: sanitizedCooking,
         }),
 
-        ...(storageInstruction !== undefined && {
-          storageInstruction: storageInstruction.trim() || null,
+        ...(sanitizedStorage !== undefined && {
+          storageInstruction: sanitizedStorage,
         }),
 
-        ...(delivaryTargetDays !== undefined && {
-          deliveryTargetDays: Number(delivaryTargetDays),
+        ...(delivaryTargetDays !== null && delivaryTargetDays !== undefined && {
+          deliveryTargetDays:
+            String(delivaryTargetDays || "").trim() === ""
+              ? null
+              : BigInt(Number(delivaryTargetDays)),
         }),
 
         ...(imagePath && {
           pImage: imagePath,
         }),
+
+        ...seoUpdates,
       },
     });
 
@@ -607,7 +677,7 @@ export async function PUT(req: Request) {
         data: {
           ...(productStatusRaw !== null && { productStatus }),
           ...(specialOfferRaw !== null && { specialOffer }),
-          ...(delivaryTargetDays !== undefined && {
+          ...(delivaryTargetDays !== null && delivaryTargetDays !== undefined && {
             deliveryTargetDays: String(delivaryTargetDays || "").trim() === "" ? null : BigInt(Number(delivaryTargetDays)),
           }),
         },
@@ -618,17 +688,79 @@ export async function PUT(req: Request) {
         data: {
           ...(productStatusRaw !== null && { productStatus }),
           ...(specialOfferRaw !== null && { specialOffer }),
-          ...(delivaryTargetDays !== undefined && {
+          ...(delivaryTargetDays !== null && delivaryTargetDays !== undefined && {
             deliveryTargetDays: String(delivaryTargetDays || "").trim() === "" ? null : BigInt(Number(delivaryTargetDays)),
           }),
         },
       });
     }
 
-    if (galleryImageFiles.length > 0) {
-      const galleryUrls: string[] = [];
-      for (const file of galleryImageFiles) {
-        galleryUrls.push(await saveProductImage(file, "gallery"));
+    let newGalleryAltTexts: string[] = [];
+    if (formData.has("galleryAltTexts")) {
+      try {
+        const parsed = JSON.parse(String(formData.get("galleryAltTexts") || "[]"));
+        if (Array.isArray(parsed)) {
+          newGalleryAltTexts = parsed.map((v) => String(v ?? "").trim().slice(0, 500));
+        }
+      } catch {
+        newGalleryAltTexts = [];
+      }
+    }
+
+    if (formData.has("existingImagesMeta")) {
+      let existingMeta: Array<{ imageUrl: string; altText?: string | null }> = [];
+      try {
+        const parsed = JSON.parse(String(formData.get("existingImagesMeta") || "[]"));
+        if (Array.isArray(parsed)) {
+          existingMeta = parsed
+            .filter((item) => item && typeof item.imageUrl === "string" && item.imageUrl.trim())
+            .map((item) => ({
+              imageUrl: item.imageUrl.trim(),
+              altText: String(item.altText ?? "").trim().slice(0, 500) || null,
+            }));
+        }
+      } catch {
+        existingMeta = [];
+      }
+
+      const uploadedRows: Array<{ productId: bigint; imageUrl: string; altText: string | null }> = [];
+      for (let idx = 0; idx < galleryImageFiles.length; idx += 1) {
+        const imageUrl = await saveProductImage(galleryImageFiles[idx], "gallery");
+        uploadedRows.push({
+          productId: product.productId,
+          imageUrl,
+          altText: newGalleryAltTexts[idx] || null,
+        });
+      }
+
+      await prisma.$transaction([
+        prisma.productImage.deleteMany({
+          where: { productId: product.productId },
+        }),
+        ...((existingMeta.length > 0 || uploadedRows.length > 0)
+          ? [
+              prisma.productImage.createMany({
+                data: [
+                  ...existingMeta.map((item) => ({
+                    productId: product.productId,
+                    imageUrl: item.imageUrl,
+                    altText: item.altText,
+                  })),
+                  ...uploadedRows,
+                ],
+              }),
+            ]
+          : []),
+      ]);
+    } else if (galleryImageFiles.length > 0) {
+      const uploadedRows: Array<{ productId: bigint; imageUrl: string; altText: string | null }> = [];
+      for (let idx = 0; idx < galleryImageFiles.length; idx += 1) {
+        const imageUrl = await saveProductImage(galleryImageFiles[idx], "gallery");
+        uploadedRows.push({
+          productId: product.productId,
+          imageUrl,
+          altText: newGalleryAltTexts[idx] || null,
+        });
       }
 
       await prisma.$transaction([
@@ -636,10 +768,7 @@ export async function PUT(req: Request) {
           where: { productId: product.productId },
         }),
         prisma.productImage.createMany({
-          data: galleryUrls.map((imageUrl) => ({
-            productId: product.productId,
-            imageUrl,
-          })),
+          data: uploadedRows,
         }),
       ]);
     }

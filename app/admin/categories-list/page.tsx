@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import useConfirmModalStore from "@/store/confirmModalStore";
 import toast from "react-hot-toast";
 import { apiDeleteRequest, apiGetRequest, apiPostRequest, apiPutRequest, apiUploadRequest } from "@/apihelper/apiHelper";
-import { Edit2, Info, Search, Trash2 } from "lucide-react";
+import { Edit2, Globe2, Info, Search, Trash2 } from "lucide-react";
+import RichTextContent from "@/components/RichTextContent";
 
 interface Category {
   categoryId: number;
@@ -510,9 +512,12 @@ export default function CategoriesListPage() {
                       >
                         <Info size={16} />
                       </button>
-                      <button onClick={() => handleEditOpen(category)} className="p-1 text-green-600 hover:bg-green-50 rounded-lg transition">
+                      <button onClick={() => handleEditOpen(category)} title="Quick Edit Media & Status" className="p-1 text-green-600 hover:bg-green-50 rounded-lg transition">
                         <Edit2 size={16} />
                       </button>
+                      <Link href={`/admin/edit-categories/${category.categoryId}`} title="Edit Description, Alt Text & SEO" className="inline-flex p-1 text-emerald-700 hover:bg-emerald-50 rounded-lg transition">
+                        <Globe2 size={16} />
+                      </Link>
                       <button onClick={() => handleDelete(category.categoryId)} className="p-1 text-red-600 hover:bg-red-50 rounded-lg transition">
                         <Trash2 size={16} />
                       </button>
@@ -551,7 +556,9 @@ export default function CategoriesListPage() {
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
-                <div className="min-h-[120px] w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-800 whitespace-pre-wrap leading-relaxed">{infoDialog.categoryDescription || "No description available"}</div>
+                <div className="min-h-[120px] w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-800 leading-relaxed">
+                  <RichTextContent content={infoDialog.categoryDescription} fallback="No description available" />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -664,13 +671,21 @@ export default function CategoriesListPage() {
                 </label>
               </div>
 
-              <div className="flex justify-end gap-3 pt-5 border-t">
-                <button type="button" onClick={() => setEditForm(emptyForm)} className="px-5 py-2.5 rounded-xl bg-gray-200 text-gray-700 hover:bg-gray-300 font-medium transition">
-                  Cancel
-                </button>
-                <button type="submit" disabled={loading} className={`px-6 py-2.5 rounded-xl text-white font-medium transition ${loading ? "bg-blue-300 cursor-not-allowed" : "bg-[#0072bc] hover:bg-blue-700"}`}>
-                  {loading ? "Processing..." : "Update Category"}
-                </button>
+              <div className="flex justify-between items-center gap-3 pt-5 border-t">
+                <Link
+                  href={`/admin/edit-categories/${editForm.categoryId}`}
+                  className="text-xs font-semibold text-emerald-700 hover:underline"
+                >
+                  Open Full Editor (Rich Text &amp; SEO) →
+                </Link>
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => setEditForm(emptyForm)} className="px-5 py-2.5 rounded-xl bg-gray-200 text-gray-700 hover:bg-gray-300 font-medium transition">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={loading} className={`px-6 py-2.5 rounded-xl text-white font-medium transition ${loading ? "bg-blue-300 cursor-not-allowed" : "bg-[#0072bc] hover:bg-blue-700"}`}>
+                    {loading ? "Processing..." : "Update Category"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

@@ -15,27 +15,28 @@ export default function OtpModal({
 }) {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [timer, setTimer] = useState(30);
-  const [canResend, setCanResend] = useState(false);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const [loading, setLoading] = useState(false);
   const inputs = useRef([]);
 
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setTimer(30);
+    }
+  }
+
+  const canResend = timer === 0;
+  const isCounting = isOpen && timer > 0;
+
   // Countdown timer
   useEffect(() => {
-    if (!isOpen) return;
-    setTimer(30);
-    setCanResend(false);
+    if (!isCounting) return;
     const interval = setInterval(() => {
-      setTimer((t) => {
-        if (t <= 1) {
-          clearInterval(interval);
-          setCanResend(true);
-          return 0;
-        }
-        return t - 1;
-      });
+      setTimer((t) => (t <= 1 ? 0 : t - 1));
     }, 1000);
     return () => clearInterval(interval);
-  }, [isOpen]);
+  }, [isCounting]);
 
   const handleChange = (i, val) => {
     if (!/^\d*$/.test(val)) return;
@@ -99,7 +100,6 @@ export default function OtpModal({
     }
     setOtp(["", "", "", "", "", ""]);
     setTimer(30);
-    setCanResend(false);
     const resendEmail = onResend?.() || email;
     const loadingToastId = toast.loading("Resending OTP...");
     const isSignup = purpose === "signup";

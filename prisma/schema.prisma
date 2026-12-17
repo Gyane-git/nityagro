@@ -38,6 +38,7 @@ model Users {
   setShippingCost    SetShippingCost[]
   testimonials       Testimonials[]
   wishlist           Wishlist[]
+  blogPosts          BlogPost[]
 
   @@map("users")
 }
@@ -61,11 +62,21 @@ model Categories {
   categoryName        String
   userId              BigInt
   slug                String?
-  categoryDescription String?
+  categoryDescription String?  @db.Text
   categoryImage       String?
   categoryLogo        String?
   categoryBanner      String?
   categoryStatus      Boolean  @default(true)
+  seoTitle            String?  @db.VarChar(255)
+  seoDescription      String?  @db.Text
+  focusKeyword        String?  @db.VarChar(255)
+  canonicalUrl        String?  @db.Text
+  openGraphTitle      String?  @db.VarChar(255)
+  openGraphDescription String? @db.Text
+  openGraphImage      String?  @db.Text
+  imageAltText        String?  @db.VarChar(500)
+  logoAltText         String?  @db.VarChar(500)
+  bannerAltText       String?  @db.VarChar(500)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
   user                Users    @relation(fields: [userId], references: [userId])
@@ -97,6 +108,15 @@ model Products {
   availableQuantity  BigInt?
   flashSale          Boolean             @default(false)
   specialOffer       Boolean             @default(false)
+  seoTitle           String?              @db.VarChar(255)
+  seoDescription     String?              @db.Text
+  focusKeyword       String?              @db.VarChar(255)
+  canonicalUrl       String?              @db.Text
+  openGraphTitle     String?              @db.VarChar(255)
+  openGraphDescription String?            @db.Text
+  openGraphImage     String?              @db.Text
+  imageAltText       String?              @db.VarChar(500)
+  productFaqs        String?              @db.LongText
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   cartLists          CartList[]
@@ -109,6 +129,7 @@ model Products {
   shippingDetails    ShippingDetails[]
   wishlists          Wishlist[]
   comboProduct       ComboProduct[]
+  faqs               Faqs[]
 
   @@index([userId], map: "products_userId_fkey")
   @@map("products")
@@ -123,10 +144,18 @@ model ComboProduct {
   productPrices    Float
   comboPrice       Float
   discount         Float?
-  slug             String?
-  comboDescription String?        @db.LongText
-  comboStatus      Boolean        @default(true)
-  createdAt        DateTime       @default(now())
+  slug                 String?
+  comboDescription     String?        @db.LongText
+  comboStatus          Boolean        @default(true)
+  seoTitle             String?        @db.VarChar(255)
+  seoDescription       String?        @db.Text
+  focusKeyword         String?        @db.VarChar(255)
+  canonicalUrl         String?        @db.Text
+  openGraphTitle       String?        @db.VarChar(255)
+  openGraphDescription String?        @db.Text
+  openGraphImage       String?        @db.Text
+  imageAltText         String?        @db.VarChar(500)
+  createdAt            DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   product          Products       @relation(fields: [productId], references: [productId])
   comboCancellations ComboOrderCancellation[]
@@ -280,11 +309,17 @@ model Banner {
   bannerId             BigInt   @id @default(autoincrement())
   bannerName           String
   slug                 String?
-  bannerDescription    String?
+  bannerDescription    String?  @db.Text
   bannerImageforWeb    String?
   bannerImageforMobile String?
   cardImage            String?
   bannerStatus         Boolean  @default(true)
+  seoTitle             String?  @db.VarChar(255)
+  seoDescription       String?  @db.Text
+  focusKeyword         String?  @db.VarChar(255)
+  webImageAltText      String?  @db.VarChar(500)
+  mobileImageAltText   String?  @db.VarChar(500)
+  cardImageAltText     String?  @db.VarChar(500)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -292,16 +327,24 @@ model Banner {
 }
 
 model Faqs {
-  faqsId     BigInt   @id @default(autoincrement())
-  question   String   @db.Text
-  answer     String?  @db.Text
-  faqSection String   @default("products-quality")
-  showOnHome Boolean  @default(false)
-  sortOrder  BigInt   @default(0)
-  faqStatus  Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  faqsId            BigInt    @id @default(autoincrement())
+  question          String    @db.Text
+  answer            String?   @db.Text
+  faqSection        String    @default("products-quality")
+  productId         BigInt?
+  internalLinkLabel String?   @db.VarChar(255)
+  internalLinkUrl   String?   @db.Text
+  showOnHome        Boolean   @default(false)
+  sortOrder         BigInt    @default(0)
+  faqStatus         Boolean   @default(true)
+  seoTitle          String?   @db.VarChar(255)
+  seoDescription    String?   @db.Text
+  focusKeyword      String?   @db.VarChar(255)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  product           Products? @relation(fields: [productId], references: [productId], onDelete: SetNull)
 
+  @@index([productId])
   @@map("faqs")
 }
 
@@ -427,14 +470,15 @@ model PopupBanner {
 
 model CompanyInfo {
   companyInfoId      BigInt   @id @default(autoincrement())
-  privacyPolicy      String
-  companyInfo        String?
-  companyDescription String?
-  termConditions     String?
-  returnPolicy       String?
-  shippingPolicy     String?
+  privacyPolicy      String   @db.LongText
+  companyInfo        String?  @db.LongText
+  companyDescription String?  @db.LongText
+  termConditions     String?  @db.LongText
+  returnPolicy       String?  @db.LongText
+  shippingPolicy     String?  @db.LongText
+  aboutContent       String?  @db.LongText
   companyImage       String?
-  companyMission     String?
+  companyMission     String?  @db.LongText
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -601,6 +645,7 @@ model ProductImage {
   productId      BigInt?
   comboProductId BigInt?
   imageUrl       String
+  altText        String?       @db.VarChar(500)
   isMain         Boolean       @default(false)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
@@ -673,4 +718,38 @@ model AuditLog {
 
   @@index([userId], map: "auditLog_userId_fkey")
   @@map("auditLog")
+}
+
+model BlogPost {
+  blogPostId           BigInt    @id @default(autoincrement())
+  title                String    @db.VarChar(255)
+  slug                 String    @unique @db.VarChar(191)
+  excerpt              String?   @db.Text
+  content              String    @db.LongText
+  coverImage           String?   @db.Text
+  coverImageAlt        String?   @db.VarChar(500)
+  category             String?   @db.VarChar(120)
+  tags                 String?   @db.Text
+  authorName           String?   @db.VarChar(150)
+  status               String    @default("draft") @db.VarChar(20)
+  publishedAt          DateTime?
+  seoTitle             String?   @db.VarChar(255)
+  seoDescription       String?   @db.Text
+  focusKeyword         String?   @db.VarChar(255)
+  canonicalUrl         String?   @db.Text
+  openGraphTitle       String?   @db.VarChar(255)
+  openGraphDescription String?   @db.Text
+  openGraphImage       String?   @db.Text
+  noIndex              Boolean   @default(false)
+  noFollow             Boolean   @default(false)
+  schemaJson           String?   @db.LongText
+  userId               BigInt?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  user                 Users?    @relation(fields: [userId], references: [userId], onDelete: SetNull)
+
+  @@index([status])
+  @@index([publishedAt])
+  @@index([userId])
+  @@map("blogPosts")
 }

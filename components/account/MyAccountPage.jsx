@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Sidebar from "@/components/account/Sidebar";
 import MyProfile from "@/components/account/MyProfile";
 import AddressBook from "@/components/account/AddressBook";
@@ -25,22 +25,25 @@ const USER = {
   country: "",
 };
 
+const VALID_TABS = ["profile", "address", "history", "tracking", "cancellations", "returns", "reviews", "password"];
+const emptySubscribe = () => () => {};
+const getUrlTab = () => {
+  if (typeof window === "undefined") return null;
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  return tab && VALID_TABS.includes(tab) ? tab : null;
+};
+
 export default function MyAccountPage() {
-  const [activeTab, setActiveTab] = useState("profile");
+  const urlTab = useSyncExternalStore(emptySubscribe, getUrlTab, () => null);
+  const [selectedTab, setSelectedTab] = useState(null);
+  const activeTab = selectedTab ?? urlTab ?? "profile";
+  const setActiveTab = setSelectedTab;
   const [user, setUser] = useState(USER);
   const [trackingOrderId, setTrackingOrderId] = useState(null);
   const clearCart = useCartStore((state) => state.clearCart);
   const clearWishlist = useWishlistStore((state) => state.clearWishlist);
   const openConfirm = useConfirmModalStore((state) => state.open);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const tab = params.get("tab");
-    if (tab && ["profile", "address", "history", "tracking", "cancellations", "returns", "reviews", "password"].includes(tab)) {
-      setActiveTab(tab);
-    }
-  }, []);
 
   useEffect(() => {
     const fetchProfile = async () => {

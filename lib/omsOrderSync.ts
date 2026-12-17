@@ -269,10 +269,14 @@ async function getOmsToken() {
     throw new Error(`OMS token failed (${response.status}): ${JSON.stringify(data)}`);
   }
 
-  const token = String((data as any)?.access_token || "").trim();
+  const tokenRecord = (data && typeof data === "object" ? data : {}) as Record<
+    string,
+    unknown
+  >;
+  const token = String(tokenRecord.access_token || "").trim();
   if (!token) throw new Error(`OMS token response missing access_token: ${JSON.stringify(data)}`);
 
-  const expiresIn = Number((data as any)?.expires_in || 3600);
+  const expiresIn = Number(tokenRecord.expires_in || 3600);
   tokenCache = {
     token,
     expiresAt: Date.now() + Math.max(60, expiresIn - 120) * 1000,

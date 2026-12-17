@@ -12,9 +12,28 @@ export async function OPTIONS() {
   return new Response(null, { status: 200, headers: corsHeaders });
 }
 
-async function fetchComboReturns(userId: bigint) {
+type ComboReturnRow = {
+  comboOrderReturnId: bigint;
+  comboOrderId: bigint;
+  comboProductId: bigint;
+  comboName?: string | null;
+  comboProductName?: string | null;
+  comboCode?: string | null;
+  image?: string | null;
+  reason?: string | null;
+  returnImage?: string | null;
+  returnStatus?: boolean | number | null;
+  orderStatus?: string | null;
+  paymentStatus?: string | null;
+  totalAmount?: number | string | null;
+  comboItems?: string | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+};
+
+async function fetchComboReturns(userId: bigint): Promise<ComboReturnRow[]> {
   try {
-    return await prisma.$queryRaw`
+    return await prisma.$queryRaw<ComboReturnRow[]>`
       SELECT
         cor.comboOrderReturnId,
         cor.comboOrderId,
@@ -105,7 +124,7 @@ export async function GET() {
       updatedAt: item.updatedAt,
     }));
 
-    const comboData = (comboItems as any[]).map((item: any) => {
+    const comboData = comboItems.map((item) => {
       return {
         id: `combo-${item.comboOrderReturnId.toString()}`,
         orderId: item.comboOrderId.toString(),

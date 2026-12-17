@@ -189,12 +189,12 @@ function ProductCard({ product }) {
       )}
 
       {/* Wrap image + info in Link — NO flex-1 so height is driven by fixed children */}
-      <Link href={`/products/${product.id}`} className="flex flex-col">
+      <Link href={`/products/${product.slug || product.id}`} className="flex flex-col">
         {/* Image — fixed height */}
         <div className="relative w-full bg-gray-50" style={{ height: "160px" }}>
           <img
             src={normalizeImageSrc(product.image, "/no-image.png")}
-            alt={product.name}
+            alt={product.imageAltText || product.name}
             className="absolute inset-0 w-full h-full object-contain p-3"
             onError={(event) => {
               event.currentTarget.src = "/no-image.png";
@@ -256,6 +256,7 @@ export default function ProductSection() {
           id: (item.categoryName || "").trim().toLowerCase(),
           label: item.categoryName || "",
           image: normalizeImageSrc(item.categoryLogo, "/categories/all.png"),
+          logoAltText: item.logoAltText || item.categoryName || "",
         }));
 
       const productRows = Array.isArray(productResponse?.data)
@@ -267,7 +268,9 @@ export default function ProductSection() {
         )
         .map((item) => ({
           id: Number(item.productId || item.productCode),
+          slug: item.slug || null,
           name: item.subGroupName || item.productName || "Unnamed Product",
+          imageAltText: item.imageAltText || "",
           price: Number(item.sellingPrice ?? item.actualPrice ?? 0),
           rating: 4,
           reviews: 0,

@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getPublicUploadDir } from "@/lib/uploadPaths";
 import { attachComboItems, attachComboItemsMany } from "@/lib/comboItems";
+import { sanitizeRichOrPlainInput } from "@/lib/htmlSanitizer";
+import { cleanSeoText, cleanSeoUrl, slugify } from "@/lib/seoHelpers";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -93,8 +95,11 @@ export async function GET(req: Request) {
     const id = searchParams.get("id");
 
     if (id) {
-      const combo = await prisma.comboProduct.findUnique({
-        where: { comboProductId: BigInt(id) },
+      const isNumeric = /^\d+$/.test(id);
+      const combo = await prisma.comboProduct.findFirst({
+        where: isNumeric
+          ? { OR: [{ comboProductId: BigInt(id) }, { comboCode: id }, { slug: id }] }
+          : { OR: [{ comboCode: id }, { slug: id }] },
         include: {
           productImages: {
             orderBy: [{ isMain: "desc" }, { createdAt: "asc" }],
@@ -190,6 +195,19 @@ export async function PUT(req: Request) {
       );
     }
 
+    const rawSlug = String(getValue("slug") || "").trim();
+    const nextSlug = rawSlug ? slugify(rawSlug) || null : null;
+    const seoFields = {
+      seoTitle: cleanSeoText(getValue("seoTitle"), 255),
+      seoDescription: cleanSeoText(getValue("seoDescription"), 2000),
+      focusKeyword: cleanSeoText(getValue("focusKeyword"), 255),
+      canonicalUrl: cleanSeoUrl(getValue("canonicalUrl"), true),
+      openGraphTitle: cleanSeoText(getValue("openGraphTitle"), 255),
+      openGraphDescription: cleanSeoText(getValue("openGraphDescription"), 2000),
+      openGraphImage: cleanSeoUrl(getValue("openGraphImage"), true),
+      imageAltText: cleanSeoText(getValue("mainImageAltText") ?? getValue("imageAltText"), 500),
+    };
+
     const updated = await prisma.comboProduct.update({
       where: { comboProductId },
       data: {
@@ -199,10 +217,12 @@ export async function PUT(req: Request) {
         productPrices: Number(getValue("productPrices") || 0),
         comboPrice: Number(getValue("comboPrice") || 0),
         discount: Number(getValue("discount") || 0),
-        slug: String(getValue("slug") || "").trim() || null,
-        comboDescription:
-          String(getValue("comboDescription") || "").trim() || null,
+        slug: nextSlug,
+        comboDescription: sanitizeRichOrPlainInput(
+          String(getValue("comboDescription") || ""),
+        ),
         comboStatus: toBoolean(getValue("comboStatus"), true),
+        ...seoFields,
       },
     });
 
@@ -210,9 +230,11 @@ export async function PUT(req: Request) {
       const imageRows: {
         comboProductId: bigint;
         imageUrl: string;
+        altText: string | null;
         isMain: boolean;
       }[] = [];
 
+      const mainAltText = seoFields.imageAltText;
       const mainImage = formData.get("mainImage");
       if (mainImage instanceof File && mainImage.size > 0) {
         await prisma.productImage.deleteMany({
@@ -221,8 +243,26 @@ export async function PUT(req: Request) {
         imageRows.push({
           comboProductId,
           imageUrl: await saveComboImage(mainImage, "main"),
+          altText: mainAltText,
           isMain: true,
         });
+      } else if (formData.has("mainImageAltText") || formData.has("imageAltText")) {
+        await prisma.productImage.updateMany({
+          where: { comboProductId, isMain: true },
+          data: { altText: mainAltText },
+        });
+      }
+
+      let galleryAltTexts: string[] = [];
+      if (formData.has("galleryAltTexts")) {
+        try {
+          const parsed = JSON.parse(String(formData.get("galleryAltTexts") || "[]"));
+          if (Array.isArray(parsed)) {
+            galleryAltTexts = parsed.map((v) => String(v ?? "").trim().slice(0, 500));
+          }
+        } catch {
+          galleryAltTexts = [];
+        }
       }
 
       const galleryImages = formData.getAll("galleryImages");
@@ -233,15 +273,39 @@ export async function PUT(req: Request) {
         await prisma.productImage.deleteMany({
           where: { comboProductId, isMain: false },
         });
-      }
-
-      for (const entry of galleryImages) {
-        if (entry instanceof File && entry.size > 0) {
-          imageRows.push({
-            comboProductId,
-            imageUrl: await saveComboImage(entry, "gallery"),
-            isMain: false,
-          });
+        let gIdx = 0;
+        for (const entry of galleryImages) {
+          if (entry instanceof File && entry.size > 0) {
+            imageRows.push({
+              comboProductId,
+              imageUrl: await saveComboImage(entry, "gallery"),
+              altText: galleryAltTexts[gIdx] || null,
+              isMain: false,
+            });
+            gIdx += 1;
+          }
+        }
+      } else if (formData.has("existingGalleryMeta")) {
+        try {
+          const parsed = JSON.parse(String(formData.get("existingGalleryMeta") || "[]"));
+          if (Array.isArray(parsed)) {
+            for (const item of parsed) {
+              if (item?.productImageId && /^\d+$/.test(String(item.productImageId))) {
+                await prisma.productImage.updateMany({
+                  where: {
+                    productImageId: BigInt(item.productImageId),
+                    comboProductId,
+                    isMain: false,
+                  },
+                  data: {
+                    altText: String(item.altText ?? "").trim().slice(0, 500) || null,
+                  },
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore invalid metadata payload
         }
       }
 
@@ -345,6 +409,19 @@ export async function POST(req: Request) {
       );
     }
 
+    const rawSlug = String(getValue("slug") || "").trim();
+    const nextSlug = rawSlug ? slugify(rawSlug) || null : null;
+    const seoFields = {
+      seoTitle: cleanSeoText(getValue("seoTitle"), 255),
+      seoDescription: cleanSeoText(getValue("seoDescription"), 2000),
+      focusKeyword: cleanSeoText(getValue("focusKeyword"), 255),
+      canonicalUrl: cleanSeoUrl(getValue("canonicalUrl"), true),
+      openGraphTitle: cleanSeoText(getValue("openGraphTitle"), 255),
+      openGraphDescription: cleanSeoText(getValue("openGraphDescription"), 2000),
+      openGraphImage: cleanSeoUrl(getValue("openGraphImage"), true),
+      imageAltText: cleanSeoText(getValue("mainImageAltText") ?? getValue("imageAltText"), 500),
+    };
+
     const created = await prisma.comboProduct.create({
       data: {
         comboCode: resolvedComboCode,
@@ -354,10 +431,12 @@ export async function POST(req: Request) {
         productPrices,
         comboPrice,
         discount,
-        slug: String(getValue("slug") || "").trim() || null,
-        comboDescription:
-          String(getValue("comboDescription") || "").trim() || null,
+        slug: nextSlug,
+        comboDescription: sanitizeRichOrPlainInput(
+          String(getValue("comboDescription") || ""),
+        ),
         comboStatus: toBoolean(getValue("comboStatus"), true),
+        ...seoFields,
       },
     });
 
@@ -365,6 +444,7 @@ export async function POST(req: Request) {
       const imageRows: {
         comboProductId: bigint;
         imageUrl: string;
+        altText: string | null;
         isMain: boolean;
       }[] = [];
 
@@ -373,18 +453,34 @@ export async function POST(req: Request) {
         imageRows.push({
           comboProductId: created.comboProductId,
           imageUrl: await saveComboImage(mainImage, "main"),
+          altText: seoFields.imageAltText,
           isMain: true,
         });
       }
 
+      let galleryAltTexts: string[] = [];
+      if (formData.has("galleryAltTexts")) {
+        try {
+          const parsed = JSON.parse(String(formData.get("galleryAltTexts") || "[]"));
+          if (Array.isArray(parsed)) {
+            galleryAltTexts = parsed.map((v) => String(v ?? "").trim().slice(0, 500));
+          }
+        } catch {
+          galleryAltTexts = [];
+        }
+      }
+
       const galleryImages = formData.getAll("galleryImages");
+      let gIdx = 0;
       for (const entry of galleryImages) {
         if (entry instanceof File && entry.size > 0) {
           imageRows.push({
             comboProductId: created.comboProductId,
             imageUrl: await saveComboImage(entry, "gallery"),
+            altText: galleryAltTexts[gIdx] || null,
             isMain: false,
           });
+          gIdx += 1;
         }
       }
 

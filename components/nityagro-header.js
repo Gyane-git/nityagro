@@ -130,6 +130,7 @@ const CloseIcon = () => (
 const NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Products", href: "/products" },
+  { label: "Blog", href: "/blog" },
   { label: "Our Philosophy", href: "/philosophy" },
   {
     label: "Our Methods",

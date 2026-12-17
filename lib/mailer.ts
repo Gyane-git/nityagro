@@ -22,7 +22,7 @@ const mailSecure =
 const fromAddress = process.env.MAIL_FROM_ADDRESS || "no-reply@example.com";
 const fromName = process.env.MAIL_FROM_NAME || "Nityagro";
 
-let transporter: any = null;
+let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 function getTransporter() {
   if (transporter) return transporter;

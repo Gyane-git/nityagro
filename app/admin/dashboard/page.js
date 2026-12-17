@@ -81,63 +81,63 @@ export default function DashboardPage() {
   const [inquiries, setInquiries] = useState([]);
   const [products, setProducts] = useState([]);
 
-  const loadDashboard = useCallback(async () => {
-    const token = getAdminToken();
+  useEffect(() => {
+    const loadDashboard = async () => {
+      const token = getAdminToken();
 
-    // Temporary changes
-    if (!token) {
-      // router.replace("/login-admin");
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError("");
-
-      const [ordersRes, customersRes, inquiriesRes, productsRes] = await Promise.all([
-        fetch("/api/admin/orders?limit=100", {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch("/api/admin/customers?limit=100", {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch("/api/inquiries", {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch("/api/products"),
-      ]);
-
-      const [ordersPayload, customersPayload, inquiriesPayload, productsPayload] = await Promise.all([
-        ordersRes.json(),
-        customersRes.json(),
-        inquiriesRes.json(),
-        productsRes.json(),
-      ]);
-
-      if ([ordersRes, customersRes, inquiriesRes].some((r) => r.status === 401 || r.status === 403)) {
-        router.replace("/login-admin");
+      // Temporary changes
+      if (!token) {
+        // router.replace("/login-admin");
         return;
       }
 
-      if (!ordersRes.ok) throw new Error(ordersPayload?.message || "Failed to load orders");
-      if (!customersRes.ok) throw new Error(customersPayload?.message || "Failed to load customers");
-      if (!inquiriesRes.ok) throw new Error(inquiriesPayload?.message || "Failed to load inquiries");
+      try {
+        setLoading(true);
+        setError("");
 
-      setOrders(ordersPayload?.data || []);
-      setOrdersMeta(ordersPayload?.meta || { total: 0 });
-      setCustomersMeta(customersPayload?.meta || { total: 0 });
-      setInquiries(inquiriesPayload?.data || []);
-      setProducts(productsPayload?.products || []);
-    } catch (e) {
-      setError(e?.message || "Failed to load dashboard");
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+        const [ordersRes, customersRes, inquiriesRes, productsRes] = await Promise.all([
+          fetch("/api/admin/orders?limit=100", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch("/api/admin/customers?limit=100", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch("/api/inquiries", {
+            headers: { Authorization: `Bearer ${token}` },
+          }),
+          fetch("/api/products"),
+        ]);
 
-  useEffect(() => {
+        const [ordersPayload, customersPayload, inquiriesPayload, productsPayload] = await Promise.all([
+          ordersRes.json(),
+          customersRes.json(),
+          inquiriesRes.json(),
+          productsRes.json(),
+        ]);
+
+        if ([ordersRes, customersRes, inquiriesRes].some((r) => r.status === 401 || r.status === 403)) {
+          router.replace("/login-admin");
+          return;
+        }
+
+        if (!ordersRes.ok) throw new Error(ordersPayload?.message || "Failed to load orders");
+        if (!customersRes.ok) throw new Error(customersPayload?.message || "Failed to load customers");
+        if (!inquiriesRes.ok) throw new Error(inquiriesPayload?.message || "Failed to load inquiries");
+
+        setOrders(ordersPayload?.data || []);
+        setOrdersMeta(ordersPayload?.meta || { total: 0 });
+        setCustomersMeta(customersPayload?.meta || { total: 0 });
+        setInquiries(inquiriesPayload?.data || []);
+        setProducts(productsPayload?.products || []);
+      } catch (e) {
+        setError(e?.message || "Failed to load dashboard");
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadDashboard();
-  }, [loadDashboard]);
+  }, [router]);
 
   const metrics = useMemo(() => {
     const totalRevenue = orders.reduce((sum, o) => sum + Number(o?.totalAmount || 0), 0);

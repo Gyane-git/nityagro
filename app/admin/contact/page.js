@@ -102,7 +102,7 @@ export default function AdminContactPage() {
             <h1 className="text-3xl font-bold bg-gradient-to-r from-orange-600 to-yellow-600 bg-clip-text text-transparent">
               Contact Us Settings
             </h1>
-            <p className="text-gray-600 mt-2">Manage your company's contact information and social media links</p>
+            <p className="text-gray-600 mt-2">Manage your company&apos;s contact information and social media links</p>
           </div>
         </div>
 

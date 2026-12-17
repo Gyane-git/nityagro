@@ -84,68 +84,63 @@ export default function OrderSummary({
   // =========================
 
   const chargeKey = JSON.stringify(selectedAddress);
+  const isStandardWithAddress =
+    Boolean(itemsTotal) &&
+    Boolean(selectedAddress) &&
+    delivery === "Standard Delivery";
+
+  const activeDeliveryCharge = isStandardWithAddress
+    ? deliveryCharge
+    : delivery === "Express/Same-Day Delivery"
+    ? 100
+    : 0;
 
   useEffect(() => {
-    if (
-      !itemsTotal ||
-      !selectedAddress ||
-      delivery !== "Standard Delivery"
-    ) {
-      setDeliveryCharge(
-        delivery === "Express/Same-Day Delivery"
-          ? 100
-          : delivery === "Click & Collect"
-          ? 0
-          : 0
-      );
-
+    if (!isStandardWithAddress) {
       return;
     }
 
     let ignore = false;
-
-    setLoadingDelivery(true);
-
-    fetch("/api/shipping-charge", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        address: selectedAddress,
-      }),
-    })
-      .then((res) => res.json())
-      .then((payload) => {
-        if (ignore) return;
-
-        setDeliveryCharge(
-          payload?.data?.deliveryCharge || 0
-        );
-      })
-      .catch(() => {
+    const loadDeliveryCharge = async () => {
+      setLoadingDelivery(true);
+      try {
+        const res = await fetch("/api/shipping-charge", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            address: selectedAddress,
+          }),
+        });
+        const payload = await res.json();
+        if (!ignore) {
+          setDeliveryCharge(payload?.data?.deliveryCharge || 0);
+        }
+      } catch {
         if (!ignore) {
           setDeliveryCharge(0);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) {
           setLoadingDelivery(false);
         }
-      });
+      }
+    };
+
+    void loadDeliveryCharge();
 
     return () => {
       ignore = true;
     };
   }, [
     chargeKey,
-    itemsTotal,
+    isStandardWithAddress,
     selectedAddress,
-    delivery,
   ]);
 
   const total =
-    itemsTotal - discount + deliveryCharge;
+    itemsTotal - discount + activeDeliveryCharge;
 
   const moveToCheckout = (path) => {
     if (

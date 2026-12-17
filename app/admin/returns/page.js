@@ -184,31 +184,48 @@ export default function ReturnsPage() {
   const [refundModal, setRefundModal] = useState({ open: false, item: null, refundMode: "COD Refund", transactionId: "", remark: "", amount: "" });
   const [statusModal, setStatusModal] = useState({ open: false, item: null, nextStatus: "", courierName: "", cnNumber: "", cnDate: "", remark: "" });
 
-  const loadReturns = useCallback(async () => {
+  const fetchReturnsData = useCallback(async () => {
     const token = getAdminToken();
     if (!token) {
       router.replace("/login-admin");
-      return;
+      return null;
     }
+    const query = new URLSearchParams();
+    if (statusFilter !== "all") query.set("status", statusFilter);
+    const response = await fetch(`/api/admin/returns?${query.toString()}`, { headers: { Authorization: `Bearer ${token}` } });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload?.message || "Failed to fetch returns");
+    return payload?.data || [];
+  }, [router, statusFilter]);
+
+  const loadReturns = useCallback(async () => {
     try {
       setLoading(true);
-      const query = new URLSearchParams();
-      if (statusFilter !== "all") query.set("status", statusFilter);
-      const response = await fetch(`/api/admin/returns?${query.toString()}`, { headers: { Authorization: `Bearer ${token}` } });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload?.message || "Failed to fetch returns");
-      setItems(payload?.data || []);
+      const data = await fetchReturnsData();
+      if (data) setItems(data);
     } catch (error) {
       toast.error(error.message || "Failed to fetch returns");
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [router, statusFilter]);
+  }, [fetchReturnsData]);
 
   useEffect(() => {
-    loadReturns();
-  }, [loadReturns]);
+    const run = async () => {
+      try {
+        setLoading(true);
+        const data = await fetchReturnsData();
+        if (data) setItems(data);
+      } catch (error) {
+        toast.error(error.message || "Failed to fetch returns");
+        setItems([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    void run();
+  }, [fetchReturnsData]);
 
   const doUpdateReturnStatus = async (item, nextStatus, extra = {}) => {
     const token = getAdminToken();

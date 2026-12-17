@@ -37,7 +37,14 @@ function fitField(value: string, maxLength: number) {
   return String(value || "").trim().slice(0, maxLength);
 }
 
-function hasShippingAddress(address: any) {
+type ShippingAddressInput = {
+  fullName?: unknown;
+  phone?: unknown;
+  city?: unknown;
+  region?: unknown;
+} | null;
+
+function hasShippingAddress(address: ShippingAddressInput) {
   if (!address) return false;
   return Boolean(
     String(address.fullName || "").trim() &&

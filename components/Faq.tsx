@@ -1,12 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import RichTextContent from "@/components/RichTextContent";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface FAQItem {
   id: number;
   question: string;
   answer: string;
+  internalLinkLabel?: string | null;
+  internalLinkUrl?: string | null;
+}
+
+interface ApiFaqRow {
+  id?: string | number;
+  faqsId?: string | number;
+  question?: string;
+  answer?: string | null;
+  internalLinkLabel?: string | null;
+  internalLinkUrl?: string | null;
 }
 
 // ── Data ──────────────────────────────────────────────────────────────────────
@@ -84,9 +97,20 @@ function FAQRow({
         }`}
       >
         <div className="overflow-hidden">
-          <p className="px-6 pb-6 text-sm text-gray-600 leading-relaxed">
-            {item.answer}
-          </p>
+          <div className="px-6 pb-6">
+            <RichTextContent
+              content={item.answer}
+              className="text-sm text-gray-600 leading-relaxed"
+            />
+            {item.internalLinkUrl ? (
+              <Link
+                href={item.internalLinkUrl}
+                className="inline-block mt-2 text-xs font-semibold text-[#00462C] hover:underline"
+              >
+                {item.internalLinkLabel || "Learn more"} →
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -110,10 +134,12 @@ export default function FAQ() {
         const rows = Array.isArray(payload.data) ? payload.data : [];
         if (!rows.length) return;
         setApiFaqs(
-          rows.slice(0, 5).map((item: any) => ({
-            id: Number(item.id || item.faqsId),
-            question: item.question,
+          rows.slice(0, 5).map((item: ApiFaqRow) => ({
+            id: Number(item.id || item.faqsId || 0),
+            question: item.question || "",
             answer: item.answer || "",
+            internalLinkLabel: item.internalLinkLabel || null,
+            internalLinkUrl: item.internalLinkUrl || null,
           })),
         );
       } catch {

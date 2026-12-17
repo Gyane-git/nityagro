@@ -1,9 +1,12 @@
 "use client";
 import { apiGetRequest, apiPutRequest } from "@/apihelper/apiHelper";
-import { ChevronDown, ChevronUp, FileText, ImageIcon, Info, Package, Plus, Save, Tag, Trash2, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, FileText, Globe2, HelpCircle, ImageIcon, Package, Plus, Save, Tag, Trash2, Upload } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import RichTextEditor from "@/components/admin/RichTextEditor";
+import SeoEditorPanel, { type SeoFormValues } from "@/components/admin/SeoEditorPanel";
+import { parseProductFaqs } from "@/lib/seoHelpers";
 
 interface Products {
   productId: string;
@@ -27,11 +30,34 @@ interface Products {
   availableQuantity: null;
   flashSale: boolean;
   specialOffer: boolean;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  focusKeyword?: string | null;
+  canonicalUrl?: string | null;
+  openGraphTitle?: string | null;
+  openGraphDescription?: string | null;
+  openGraphImage?: string | null;
+  imageAltText?: string | null;
+  productFaqs?: string | null;
   createdAt: string;
   updatedAt: string;
-  images?: Array<{ imageUrl?: string | null; url?: string | null }>;
-  productImages?: Array<string | { imageUrl?: string | null; url?: string | null }> | string;
+  images?: Array<{ productImageId?: string; imageUrl?: string | null; url?: string | null; altText?: string | null }>;
+  productImages?: Array<string | { productImageId?: string; imageUrl?: string | null; url?: string | null; altText?: string | null }> | string;
   galleryImages?: string[];
+}
+
+interface GalleryEditorItem {
+  id: string;
+  imageUrl: string;
+  previewUrl: string;
+  altText: string;
+  file?: File;
+}
+
+interface ProductFaqRow {
+  question: string;
+  answer: string;
+  isActive: boolean;
 }
 
 interface ProductVariant {
@@ -47,6 +73,8 @@ type ExpandedSections = {
   flags: boolean;
   variants: boolean;
   description: boolean;
+  faqs: boolean;
+  seo: boolean;
   media: boolean;
   pricing: boolean;
   delivery: boolean;
@@ -64,7 +92,26 @@ type SectionHeaderProps = {
   icon: React.ElementType;
   sectionKey: SectionKey;
   color?: string;
+  expanded: boolean;
+  onToggle: (key: SectionKey) => void;
 };
+
+function SectionHeader({ title, icon: Icon, sectionKey, color = "blue", expanded, onToggle }: SectionHeaderProps) {
+  return (
+    <button type="button" onClick={() => onToggle(sectionKey)} className="w-full flex items-center justify-between p-5 text-left hover:bg-gray-50 transition-colors rounded-t-xl">
+      <div className="flex items-center gap-3">
+        <div className={`p-2 bg-${color}-50 rounded-lg`}>
+          <Icon className={`w-4 h-4 text-${color}-600`} />
+        </div>
+
+        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+      </div>
+
+      {expanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
+    </button>
+  );
+}
+
 export default function EditProductPage() {
   const params = useParams();
   const router = useRouter();
@@ -78,8 +125,20 @@ export default function EditProductPage() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [productImageFile, setProductImageFile] = useState<File | null>(null);
 
-  const [galleryPreview, setGalleryPreview] = useState<string[]>([]);
   const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [galleryItems, setGalleryItems] = useState<GalleryEditorItem[]>([]);
+  const [imageAltText, setImageAltText] = useState("");
+  const [productFaqs, setProductFaqs] = useState<ProductFaqRow[]>([]);
+  const [seoValues, setSeoValues] = useState<SeoFormValues>({
+    seoTitle: "",
+    seoDescription: "",
+    focusKeyword: "",
+    canonicalUrl: "",
+    slug: "",
+    openGraphTitle: "",
+    openGraphDescription: "",
+    openGraphImage: "",
+  });
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [variantUploading, setVariantUploading] = useState<string | null>(null);
 
@@ -88,6 +147,8 @@ export default function EditProductPage() {
     flags: true,
     variants: true,
     description: true,
+    faqs: true,
+    seo: true,
     media: true,
     pricing: true,
     delivery: true,
@@ -213,26 +274,57 @@ export default function EditProductPage() {
           setPreviewImage(resolveImageUrl(response.data?.pImage));
 
           const rawImages =
-            response.data?.galleryImages ||
             response.data?.productImages ||
-            response.data?.images;
+            response.data?.images ||
+            response.data?.galleryImages;
 
-          let images: string[] = [];
+          let loadedGallery: GalleryEditorItem[] = [];
 
           if (Array.isArray(rawImages)) {
-            images = rawImages
-              .map((img: any) =>
-                typeof img === "string" ? img : img?.imageUrl || img?.url || "",
-              )
-              .filter(Boolean);
+            loadedGallery = rawImages
+              .map((img: string | { productImageId?: string; imageUrl?: string | null; url?: string | null; altText?: string | null }, idx: number) => {
+                const url = typeof img === "string" ? img : img?.imageUrl || img?.url || "";
+                if (!url) return null;
+                return {
+                  id: typeof img === "string" ? `existing-${idx}-${url}` : String(img?.productImageId || `existing-${idx}-${url}`),
+                  imageUrl: url,
+                  previewUrl: resolveImageUrl(url),
+                  altText: typeof img === "string" ? "" : String(img?.altText || ""),
+                };
+              })
+              .filter((item): item is GalleryEditorItem => item !== null);
           } else if (typeof rawImages === "string") {
-            images = rawImages.split(",").filter(Boolean);
+            loadedGallery = rawImages
+              .split(",")
+              .filter(Boolean)
+              .map((url, idx) => ({
+                id: `existing-${idx}-${url}`,
+                imageUrl: url,
+                previewUrl: resolveImageUrl(url),
+                altText: "",
+              }));
           }
 
-          const normalized = images.map((img: any) => resolveImageUrl(typeof img === "string" ? img : img?.url));
-
-          setExistingGalleryImages(images);
-          setGalleryPreview(normalized);
+          setExistingGalleryImages(loadedGallery.map((item) => item.imageUrl));
+          setGalleryItems(loadedGallery);
+          setImageAltText(response.data?.imageAltText || "");
+          setProductFaqs(
+            parseProductFaqs(response.data?.productFaqs).map((item) => ({
+              question: item.question,
+              answer: item.answer,
+              isActive: item.isActive !== false,
+            })),
+          );
+          setSeoValues({
+            seoTitle: response.data?.seoTitle || "",
+            seoDescription: response.data?.seoDescription || "",
+            focusKeyword: response.data?.focusKeyword || "",
+            canonicalUrl: response.data?.canonicalUrl || "",
+            slug: response.data?.slug || "",
+            openGraphTitle: response.data?.openGraphTitle || "",
+            openGraphDescription: response.data?.openGraphDescription || "",
+            openGraphImage: response.data?.openGraphImage || "",
+          });
 
           setFormData((prev) => ({
             ...prev,
@@ -336,16 +428,59 @@ export default function EditProductPage() {
 
     setFormData((prev) => ({
       ...prev,
-      productImages: [...prev.productImages, ...files], // ✅ append instead of replace
+      productImages: [...prev.productImages, ...files],
     }));
 
-    setGalleryFiles((prev) => [...prev, ...files]); // optional but consistent
+    setGalleryFiles((prev) => [...prev, ...files]);
 
-    const newPreviews = files.map((file) => URL.createObjectURL(file));
+    const newItems: GalleryEditorItem[] = files.map((file, idx) => ({
+      id: `new-${Date.now()}-${idx}-${file.name}`,
+      imageUrl: "",
+      previewUrl: URL.createObjectURL(file),
+      altText: "",
+      file,
+    }));
 
-    setGalleryPreview((prev) => [...prev, ...newPreviews]);
+    setGalleryItems((prev) => [...prev, ...newItems]);
 
     toast.success(`${files.length} image(s) added`);
+  };
+
+  const removeGalleryItem = (id: string) => {
+    setGalleryItems((prev) => {
+      const target = prev.find((item) => item.id === id);
+      const next = prev.filter((item) => item.id !== id);
+      if (target?.file) {
+        setGalleryFiles((files) => files.filter((f) => f !== target.file));
+        setFormData((p) => ({
+          ...p,
+          productImages: p.productImages.filter((f) => f !== target.file),
+        }));
+      } else if (target?.imageUrl) {
+        setExistingGalleryImages((imgs) => imgs.filter((url) => url !== target.imageUrl));
+      }
+      return next;
+    });
+  };
+
+  const updateGalleryAlt = (id: string, altText: string) => {
+    setGalleryItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, altText } : item)),
+    );
+  };
+
+  const addProductFaq = () => {
+    setProductFaqs((prev) => [...prev, { question: "", answer: "", isActive: true }]);
+  };
+
+  const updateProductFaq = (index: number, field: keyof ProductFaqRow, value: string | boolean) => {
+    setProductFaqs((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item)),
+    );
+  };
+
+  const removeProductFaq = (index: number) => {
+    setProductFaqs((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleReset = () => {
@@ -381,16 +516,43 @@ export default function EditProductPage() {
     data.append("subGroupName", formData.productName);
     data.append("delivaryTargetDays", formData.delivaryTargetDays);
 
+    data.append("slug", seoValues.slug || "");
+    data.append("seoTitle", seoValues.seoTitle || "");
+    data.append("seoDescription", seoValues.seoDescription || "");
+    data.append("focusKeyword", seoValues.focusKeyword || "");
+    data.append("canonicalUrl", seoValues.canonicalUrl || "");
+    data.append("openGraphTitle", seoValues.openGraphTitle || "");
+    data.append("openGraphDescription", seoValues.openGraphDescription || "");
+    data.append("openGraphImage", seoValues.openGraphImage || "");
+    data.append("imageAltText", imageAltText || "");
+
+    const cleanFaqs = productFaqs
+      .map((item) => ({
+        question: item.question.trim(),
+        answer: item.answer.trim(),
+        isActive: item.isActive,
+      }))
+      .filter((item) => item.question && item.answer);
+    data.append("productFaqs", JSON.stringify(cleanFaqs));
+
     if (productImageFile) {
       data.append("productImage", productImageFile);
     }
 
-    existingGalleryImages.forEach((img) => {
-      data.append("existingImages", img);
+    const existingMeta = galleryItems
+      .filter((item) => !item.file && item.imageUrl)
+      .map((item) => ({ imageUrl: item.imageUrl, altText: item.altText }));
+    const newItems = galleryItems.filter((item) => item.file);
+
+    data.append("existingImagesMeta", JSON.stringify(existingMeta));
+    data.append("galleryAltTexts", JSON.stringify(newItems.map((item) => item.altText)));
+
+    existingMeta.forEach((img) => {
+      data.append("existingImages", img.imageUrl);
     });
 
-    galleryFiles.forEach((file) => {
-      data.append("productImages", file);
+    newItems.forEach((item) => {
+      if (item.file) data.append("productImages", item.file);
     });
 
     try {
@@ -418,20 +580,6 @@ export default function EditProductPage() {
   const textareaClass = "w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-900 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all resize-none bg-white placeholder-gray-400";
   const cardClass = "bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden";
 
-  const SectionHeader = ({ title, icon: Icon, sectionKey, color = "blue" }: SectionHeaderProps) => (
-    <button type="button" onClick={() => toggleSection(sectionKey)} className="w-full flex items-center justify-between p-5 text-left hover:bg-gray-50 transition-colors rounded-t-xl">
-      <div className="flex items-center gap-3">
-        <div className={`p-2 bg-${color}-50 rounded-lg`}>
-          <Icon className={`w-4 h-4 text-${color}-600`} />
-        </div>
-
-        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-      </div>
-
-      {expandedSections[sectionKey] ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
-    </button>
-  );
-
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Top Bar */}
@@ -450,7 +598,7 @@ export default function EditProductPage() {
             <div className="lg:col-span-2 space-y-5">
               {/* Basic Information */}
               <div className={cardClass}>
-                <SectionHeader title="Basic Information" icon={Package} sectionKey="basic" />
+                <SectionHeader title="Basic Information" icon={Package} sectionKey="basic" expanded={expandedSections.basic} onToggle={toggleSection} />
                 {expandedSections.basic && (
                   <div className="px-5 pb-5 border-t border-gray-100">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
@@ -526,6 +674,23 @@ export default function EditProductPage() {
                           className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                         />
                       </div>
+
+                      <div>
+                        <label className={labelClass}>URL Slug (Optional)</label>
+                        <input
+                          type="text"
+                          name="slug"
+                          value={seoValues.slug || ""}
+                          onChange={(e) =>
+                            setSeoValues((prev) => ({ ...prev, slug: e.target.value }))
+                          }
+                          placeholder="e.g. yellow-mustard-oil"
+                          className={inputClass}
+                        />
+                        <p className="text-[11px] text-gray-400 mt-1">
+                          Existing /products/{products?.productId || "id"} URLs remain supported.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -533,7 +698,7 @@ export default function EditProductPage() {
 
               {/* Descriptions & Specs */}
               <div className={cardClass}>
-                <SectionHeader title="Descriptions & Specifications" icon={FileText} sectionKey="description" color="orange" />
+                <SectionHeader title="Descriptions & Specifications" icon={FileText} sectionKey="description" color="orange" expanded={expandedSections.description} onToggle={toggleSection} />
                 {expandedSections.description && (
                   <div className="border-t border-gray-100">
                     <div className="flex border-b border-gray-200 px-5 gap-1 overflow-x-auto">
@@ -556,100 +721,162 @@ export default function EditProductPage() {
                     </div>
 
                     <div className="p-5 space-y-4">
-                      {/* Product Details → productDescription + productVariation + packaging + warranty */}
                       {activeDescTab === "productDetails" && (
-                        <div className="space-y-4">
-                          {/* model: productDescription */}
-                          <div>
-                            <label className={labelClass}>Product Description</label>
-                            <textarea
-                              name="productDescription"
-                              value={formData.productDescription}
-                              onChange={(e) =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  productDescription: e.target.value,
-                                }))
-                              }
-                              rows={5}
-                              placeholder="Our products are crafted with a deep respect for tradition and purity..."
-                              className={textareaClass}
-                            />
-                            <p className="text-xs text-gray-400 mt-1">Shown as paragraphs on the product page</p>
-                          </div>
-                        </div>
+                        <RichTextEditor
+                          label="Product Description"
+                          value={formData.productDescription}
+                          onChange={(val) =>
+                            setFormData((prev) => ({ ...prev, productDescription: val }))
+                          }
+                          rows={6}
+                          placeholder="Our products are crafted with a deep respect for tradition and purity..."
+                          helpText="Supports plain text or formatted rich text (sanitized on save and render)."
+                        />
                       )}
 
-                      {/* Nutritional → model: nutritionInfo (JSON.stringify) */}
                       {activeDescTab === "nutritional" && (
-                        <div className="space-y-4">
-                          {/* model: productDescription */}
-                          <div>
-                            <label className={labelClass}>Nutritional Information</label>
-                            <textarea
-                              name="nutritionalInformation"
-                              value={formData.nutritionalInformation}
-                              onChange={(e) =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  nutritionalInformation: e.target.value,
-                                }))
-                              }
-                              rows={5}
-                              placeholder="Our products are crafted with a deep respect for tradition and purity..."
-                              className={textareaClass}
-                            />
-                            <p className="text-xs text-gray-400 mt-1">Shown as paragraphs on the nutirition page</p>
-                          </div>
-                        </div>
+                        <RichTextEditor
+                          label="Nutritional Information"
+                          value={formData.nutritionalInformation}
+                          onChange={(val) =>
+                            setFormData((prev) => ({ ...prev, nutritionalInformation: val }))
+                          }
+                          rows={6}
+                          placeholder="Per 100ml nutritional breakdown..."
+                          helpText="Supports plain text or formatted rich text."
+                        />
                       )}
 
-                      {/* Cooking → model: cookingInstruction (merged on submit) */}
                       {activeDescTab === "cooking" && (
-                        <div className="space-y-4">
-                          <div>
-                            <label className={labelClass}>Cooking Instructions / Usage</label>
-
-                            <textarea
-                              name="cookingDescription"
-                              value={formData.cookingDescription}
-                              onChange={(e) =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  cookingDescription: e.target.value,
-                                }))
-                              }
-                              rows={4}
-                              placeholder="Yellow Mustard Oil has a distinctive pungent aroma and a high smoke point of around 480°F (250°C), making it ideal for high-heat cooking..."
-                              className={textareaClass}
-                            />
-                          </div>
-                        </div>
+                        <RichTextEditor
+                          label="Cooking Instructions / Usage"
+                          value={formData.cookingDescription}
+                          onChange={(val) =>
+                            setFormData((prev) => ({ ...prev, cookingDescription: val }))
+                          }
+                          rows={5}
+                          placeholder="Ideal uses, smoke point, and cooking tips..."
+                          helpText="Supports plain text or formatted rich text."
+                        />
                       )}
 
-                      {/* Storage → model: storageInstruction */}
                       {activeDescTab === "storage" && (
-                        <div className="space-y-3">
-                          <div>
-                            <label className={labelClass}>Storage Instructions</label>
-
-                            <textarea
-                              name="storageInstruction"
-                              value={formData.storageInstruction}
-                              onChange={(e) =>
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  storageInstruction: e.target.value,
-                                }))
-                              }
-                              rows={7}
-                              placeholder={"Store in a cool, dry place away from direct sunlight\nKeep the bottle tightly sealed after each use\nDo not store near heat sources or open flames\nBest used within 12 months of manufacture date"}
-                              className={textareaClass}
-                            />
-                          </div>
-                        </div>
+                        <RichTextEditor
+                          label="Storage Instructions"
+                          value={formData.storageInstruction}
+                          onChange={(val) =>
+                            setFormData((prev) => ({ ...prev, storageInstruction: val }))
+                          }
+                          rows={6}
+                          placeholder={"Store in a cool, dry place away from direct sunlight\nKeep the bottle tightly sealed after each use"}
+                          helpText="Supports plain text or formatted rich text."
+                        />
                       )}
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Product FAQs */}
+              <div className={cardClass}>
+                <SectionHeader title={`Product FAQs (${productFaqs.length})`} icon={HelpCircle} sectionKey="faqs" color="green" expanded={expandedSections.faqs} onToggle={toggleSection} />
+                {expandedSections.faqs && (
+                  <div className="px-5 pb-5 border-t border-gray-100 space-y-4 mt-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs text-gray-500">
+                        Add product-specific questions &amp; answers. Active FAQs render on the product page and emit FAQPage JSON-LD.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={addProductFaq}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add FAQ
+                      </button>
+                    </div>
+
+                    {productFaqs.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400">
+                        No product-specific FAQs yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {productFaqs.map((faq, idx) => (
+                          <div key={idx} className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-xs font-bold uppercase tracking-wide text-gray-500">
+                                FAQ #{idx + 1}
+                              </span>
+                              <div className="flex items-center gap-3">
+                                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+                                  <input
+                                    type="checkbox"
+                                    checked={faq.isActive}
+                                    onChange={(e) => updateProductFaq(idx, "isActive", e.target.checked)}
+                                    className="h-3.5 w-3.5 accent-emerald-700"
+                                  />
+                                  Active
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => removeProductFaq(idx)}
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:text-red-700"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Remove
+                                </button>
+                              </div>
+                            </div>
+                            <input
+                              type="text"
+                              value={faq.question}
+                              onChange={(e) => updateProductFaq(idx, "question", e.target.value)}
+                              placeholder="Enter customer question..."
+                              className={inputClass}
+                            />
+                            <textarea
+                              rows={3}
+                              value={faq.answer}
+                              onChange={(e) => updateProductFaq(idx, "answer", e.target.value)}
+                              placeholder="Enter clear, helpful answer..."
+                              className={textareaClass}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* SEO & Open Graph */}
+              <div className={cardClass}>
+                <SectionHeader title="SEO & Open Graph" icon={Globe2} sectionKey="seo" color="blue" expanded={expandedSections.seo} onToggle={toggleSection} />
+                {expandedSections.seo && (
+                  <div className="px-5 pb-5 border-t border-gray-100 mt-4">
+                    <SeoEditorPanel
+                      values={seoValues}
+                      onChange={(key, val) =>
+                        setSeoValues((prev) => ({ ...prev, [key]: val }))
+                      }
+                      defaultTitle={`${formData.productName || "Product"} | Nityagro`}
+                      defaultDescription={formData.productDescription}
+                      previewPath={`/products/${products?.productId || formData.productCode || ""}`}
+                      bodyContent={formData.productDescription}
+                      showSlug={false}
+                      showCanonical={true}
+                      showOpenGraph={true}
+                      altTextChecks={[
+                        { label: "Main image alt text", filled: Boolean(imageAltText.trim()) },
+                        ...(galleryItems.length > 0
+                          ? [
+                              {
+                                label: `Gallery image alt text (${galleryItems.filter((g) => g.altText.trim()).length}/${galleryItems.length})`,
+                                filled: galleryItems.every((g) => Boolean(g.altText.trim())),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </div>
                 )}
               </div>
@@ -659,7 +886,7 @@ export default function EditProductPage() {
             <div className="space-y-5">
               {/* Pricing & Inventory */}
               <div className={cardClass}>
-                <SectionHeader title="Pricing & Inventory" icon={Tag} sectionKey="pricing" color="green" />
+                <SectionHeader title="Pricing & Inventory" icon={Tag} sectionKey="pricing" color="green" expanded={expandedSections.pricing} onToggle={toggleSection} />
                 {expandedSections.pricing && (
                   <div className="px-5 pb-5 border-t border-gray-100 space-y-3 mt-4">
                     {/* model: actualPrice */}
@@ -697,7 +924,7 @@ export default function EditProductPage() {
 
               {/* Images & Media */}
               <div className={cardClass}>
-                <SectionHeader title="Images & Media" icon={ImageIcon} sectionKey="media" color="pink" />
+                <SectionHeader title="Images & Media" icon={ImageIcon} sectionKey="media" color="pink" expanded={expandedSections.media} onToggle={toggleSection} />
                 {expandedSections.media && (
                   <div className="px-5 pb-5 border-t border-gray-100 space-y-4 mt-4">
                     {/* model: productImage */}
@@ -734,6 +961,16 @@ export default function EditProductPage() {
                           </>
                         )}
                       </label>
+                      <div className="mt-3">
+                        <label className={labelClass}>Main Image Alt Text</label>
+                        <input
+                          type="text"
+                          value={imageAltText}
+                          onChange={(e) => setImageAltText(e.target.value)}
+                          placeholder={`e.g. ${formData.productName || "Product"} bottle`}
+                          className={inputClass}
+                        />
+                      </div>
                     </div>
 
                     {variants.length > 0 && (
@@ -782,35 +1019,19 @@ export default function EditProductPage() {
                       <label className={labelClass}>Product Gallery</label>
                       <input type="file" id="productImages" multiple accept="image/*" onChange={handleMultipleImageChange} className="hidden" />
 
-                      <label htmlFor="productImages" className={`cursor-pointer flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-5 transition-colors ${formData.productImages.length > 0 ? "border-green-400 bg-green-50" : "border-gray-300 hover:border-blue-400 hover:bg-blue-50"}`}>
-                        {/* Gallery Preview */}
-                        {galleryPreview.length > 0 && (
-                          <div className="grid grid-cols-3 gap-2 mb-3">
-                            {galleryPreview.map((img, index) => (
-                              <img
-                                key={index}
-                                src={img}
-                                alt={`gallery-${index}`}
-                                className="w-full h-20 object-cover rounded border"
-                                onError={(event) => {
-                                  event.currentTarget.src = "/no-image.png";
-                                }}
-                              />
-                            ))}
-                          </div>
-                        )}
-                        {existingGalleryImages.length + galleryFiles.length > 0 ? (
+                      <label htmlFor="productImages" className={`cursor-pointer flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-5 transition-colors ${galleryItems.length > 0 ? "border-green-400 bg-green-50" : "border-gray-300 hover:border-blue-400 hover:bg-blue-50"}`}>
+                        {galleryItems.length > 0 ? (
                           <>
                             <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mb-2">
                               <ImageIcon className="w-5 h-5 text-green-600" />
                             </div>
 
                             <p className="text-sm text-green-700 font-medium">
-                              {existingGalleryImages.length + galleryFiles.length} image
-                              {existingGalleryImages.length + galleryFiles.length > 1 ? "s" : ""} selected
+                              {galleryItems.length} image
+                              {galleryItems.length > 1 ? "s" : ""} selected
                             </p>
 
-                            <p className="text-xs text-green-500 mt-1">Click to change</p>
+                            <p className="text-xs text-green-500 mt-1">Click to add more gallery images</p>
                           </>
                         ) : (
                           <>
@@ -820,6 +1041,40 @@ export default function EditProductPage() {
                           </>
                         )}
                       </label>
+
+                      {galleryItems.length > 0 && (
+                        <div className="mt-3 space-y-2.5">
+                          {galleryItems.map((item, index) => (
+                            <div key={item.id} className="flex items-center gap-2.5 rounded-lg border border-gray-200 p-2">
+                              <img
+                                src={item.previewUrl}
+                                alt={item.altText || `gallery-${index + 1}`}
+                                className="h-14 w-14 rounded object-cover border shrink-0"
+                                onError={(event) => {
+                                  event.currentTarget.src = "/no-image.png";
+                                }}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <input
+                                  type="text"
+                                  value={item.altText}
+                                  onChange={(e) => updateGalleryAlt(item.id, e.target.value)}
+                                  placeholder={`Gallery image #${index + 1} alt text`}
+                                  className={inputClass}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => removeGalleryItem(item.id)}
+                                title="Remove image"
+                                className="rounded-lg p-1.5 text-red-500 hover:bg-red-50 shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

@@ -1,4 +1,11 @@
-"use client";
+import { unstable_noStore as noStore } from "next/cache";
+import RichTextContent from "@/components/RichTextContent";
+import JsonLd from "@/components/seo/JsonLd";
+import { getCompanyInfoRecord } from "@/lib/companyInfo";
+import { buildBreadcrumbJsonLd } from "@/lib/seoHelpers";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 const SECTIONS = [
   {
@@ -84,15 +91,24 @@ const LeafIcon = () => (
   </svg>
 );
 
-export default function TermsConditionsPage() {
+export default async function TermsConditionsPage() {
+  noStore();
+  const info = await getCompanyInfoRecord();
+  const customContent = info?.termConditions?.trim() || "";
+
   return (
     <main
       style={{
         minHeight: "100vh",
-        
         fontFamily: "'Georgia', 'Times New Roman', serif",
       }}
     >
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: "Home", url: "/" },
+          { name: "Terms & Conditions", url: "/terms" },
+        ])}
+      />
       {/* ── Hero Header ── */}
       <section
         className="w-full px-6 pt-14 pb-12 text-center"
@@ -178,6 +194,11 @@ export default function TermsConditionsPage() {
           padding: "56px 40px",
         }}
       >
+        {customContent ? (
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-10 shadow-sm font-sans">
+            <RichTextContent content={customContent} className="text-sm sm:text-base text-gray-700 leading-relaxed" />
+          </div>
+        ) : (
         <div style={{ display: "flex", flexDirection: "column" }}>
           {SECTIONS.map((section, idx) => {
             const isLast = idx === SECTIONS.length - 1;
@@ -288,6 +309,7 @@ export default function TermsConditionsPage() {
             );
           })}
         </div>
+        )}
       </section>
     </main>
   );

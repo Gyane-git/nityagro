@@ -51,7 +51,84 @@ function getReturnStatus(item: {
   return "new";
 }
 
-function mapReturn(item: any) {
+type OrderReturnRecord = {
+  orderReturnId: bigint;
+  orderId: bigint;
+  userId: bigint;
+  productId: bigint;
+  reason: string | null;
+  returnImage: string | null;
+  returnStatus: boolean;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+  users?: { name?: string | null; email?: string | null; phone?: string | null } | null;
+  product?: {
+    productCode?: string | null;
+    subGroupName?: string | null;
+    productName?: string | null;
+    pImage?: string | null;
+    sellingPrice?: unknown;
+  } | null;
+  orders?: {
+    quantity?: unknown;
+    orderStatus?: string | null;
+    paymentStatus?: string | null;
+    totalAmount?: unknown;
+    createdAt?: Date | null;
+    shippingDetails?: Array<{
+      shippingCourier?: string | null;
+      trackingNumber?: string | null;
+      shippingDate?: Date | null;
+      shippingRemark?: string | null;
+      shippingStatus: string | null;
+      updatedAt?: Date | null;
+    }>;
+    paymentDetails?: Array<{
+      paymentMode?: string | null;
+      paymentAmount?: unknown;
+      transactionId?: string | null;
+      paymentStatus: string | null;
+      paymentDate?: Date | null;
+      updatedAt?: Date | null;
+    }>;
+    orderCancellation?: Array<{
+      orderCancellationId: bigint;
+      cancellationReason?: string | null;
+      adminCancellationReason?: string | null;
+      cancellationStatus?: boolean | null;
+      createdAt?: Date | null;
+      updatedAt?: Date | null;
+    }>;
+  } | null;
+};
+
+type ComboReturnRow = {
+  comboOrderReturnId: bigint;
+  comboOrderId: bigint;
+  userId: bigint;
+  comboProductId: bigint;
+  comboName?: string | null;
+  comboItems?: string | null;
+  reason?: string | null;
+  returnImage?: string | null;
+  returnStatus: boolean | number;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+  quantity?: unknown;
+  orderStatus?: string | null;
+  paymentStatus?: string | null;
+  totalAmount?: unknown;
+  orderCreatedAt?: Date | null;
+  userName?: string | null;
+  userEmail?: string | null;
+  userPhone?: string | null;
+  comboCode?: string | null;
+  comboProductName?: string | null;
+  comboPrice?: unknown;
+  image?: string | null;
+};
+
+function mapReturn(item: OrderReturnRecord) {
   const quantity = Number(item.orders?.quantity || 1);
 
   return {
@@ -119,7 +196,7 @@ function mapReturn(item: any) {
   };
 }
 
-function getComboReturnStatus(item: any) {
+function getComboReturnStatus(item: ComboReturnRow) {
   const orderStatus = String(item.orderStatus || "").toLowerCase();
   if (!item.returnStatus) return "cancelled";
   if (orderStatus === "shipped") return "shipped";
@@ -127,9 +204,9 @@ function getComboReturnStatus(item: any) {
   return "new";
 }
 
-async function fetchComboReturns() {
+async function fetchComboReturns(): Promise<ComboReturnRow[]> {
   try {
-    return await prisma.$queryRaw`
+    return await prisma.$queryRaw<ComboReturnRow[]>`
       SELECT
         cor.comboOrderReturnId,
         cor.comboOrderId,
@@ -172,7 +249,7 @@ async function fetchComboReturns() {
   }
 }
 
-function mapComboReturn(item: any) {
+function mapComboReturn(item: ComboReturnRow) {
   const status = getComboReturnStatus(item);
   const comboName = item.comboName || item.comboProductName || "Combo Product";
 
@@ -315,7 +392,7 @@ export async function GET(req: Request) {
 
     const data = [
       ...rows.map((row) => ({ ...mapReturn(row), orderType: "normal" })),
-      ...(comboRows as any[]).map(mapComboReturn),
+      ...comboRows.map(mapComboReturn),
     ]
       .sort(
         (a, b) =>

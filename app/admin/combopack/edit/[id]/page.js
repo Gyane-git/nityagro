@@ -5,6 +5,8 @@ import toast from "react-hot-toast";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { apiGetRequest, apiUploadRequest } from "@/apihelper/apiHelper";
+import RichTextEditor from "@/components/admin/RichTextEditor";
+import SeoEditorPanel from "@/components/admin/SeoEditorPanel";
 
 const money = (value) => `Rs. ${Number(value || 0).toFixed(2)}`;
 
@@ -48,9 +50,22 @@ export default function EditComboPackPage() {
   const [description, setDescription] = useState("");
   const [comboStatus, setComboStatus] = useState("active");
   const [comboImage, setComboImage] = useState(null);
+  const [mainImageAltText, setMainImageAltText] = useState("");
   const [comboGallery, setComboGallery] = useState([]);
+  const [galleryAlts, setGalleryAlts] = useState([]);
+  const [existingGallery, setExistingGallery] = useState([]);
   const [mainPreview, setMainPreview] = useState("");
   const [galleryPreviews, setGalleryPreviews] = useState([]);
+  const [seoValues, setSeoValues] = useState({
+    seoTitle: "",
+    seoDescription: "",
+    focusKeyword: "",
+    canonicalUrl: "",
+    slug: "",
+    openGraphTitle: "",
+    openGraphDescription: "",
+    openGraphImage: "",
+  });
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -99,7 +114,25 @@ export default function EditComboPackPage() {
         setDescription(combo.comboDescription || "");
         setComboStatus(combo.comboStatus === false ? "inactive" : "active");
         setMainPreview(main?.imageUrl ? resolveImageUrl(main.imageUrl) : "");
+        setMainImageAltText(combo.imageAltText || main?.altText || "");
+        setExistingGallery(
+          gallery.map((image) => ({
+            productImageId: String(image.productImageId || ""),
+            previewUrl: resolveImageUrl(image.imageUrl),
+            altText: image.altText || "",
+          })),
+        );
         setGalleryPreviews(gallery.map((image) => resolveImageUrl(image.imageUrl)));
+        setSeoValues({
+          seoTitle: combo.seoTitle || "",
+          seoDescription: combo.seoDescription || "",
+          focusKeyword: combo.focusKeyword || "",
+          canonicalUrl: combo.canonicalUrl || "",
+          slug: combo.slug || "",
+          openGraphTitle: combo.openGraphTitle || "",
+          openGraphDescription: combo.openGraphDescription || "",
+          openGraphImage: combo.openGraphImage || "",
+        });
 
         const products = Array.isArray(productsResponse.data) ? productsResponse.data : [];
         const activeProducts = products.filter(
@@ -225,6 +258,7 @@ export default function EditComboPackPage() {
   const handleGalleryChange = (event) => {
     const files = Array.from(event.target.files || []);
     setComboGallery(files);
+    setGalleryAlts(files.map(() => ""));
     if (files.length > 0) {
       setGalleryPreviews(files.map((file) => URL.createObjectURL(file)));
     }
@@ -257,11 +291,33 @@ export default function EditComboPackPage() {
       formData.append("productPrices", String(totalPrice));
       formData.append("discount", String(totalItemDiscount));
       formData.append("comboPrice", String(finalPrice));
+      formData.append("slug", seoValues.slug || "");
+      formData.append("seoTitle", seoValues.seoTitle || "");
+      formData.append("seoDescription", seoValues.seoDescription || "");
+      formData.append("focusKeyword", seoValues.focusKeyword || "");
+      formData.append("canonicalUrl", seoValues.canonicalUrl || "");
+      formData.append("openGraphTitle", seoValues.openGraphTitle || "");
+      formData.append("openGraphDescription", seoValues.openGraphDescription || "");
+      formData.append("openGraphImage", seoValues.openGraphImage || "");
+      formData.append("mainImageAltText", mainImageAltText || "");
 
       if (comboImage) {
         formData.append("mainImage", comboImage);
       }
-      comboGallery.forEach((file) => formData.append("galleryImages", file));
+      if (comboGallery.length > 0) {
+        formData.append("galleryAltTexts", JSON.stringify(galleryAlts));
+        comboGallery.forEach((file) => formData.append("galleryImages", file));
+      } else if (existingGallery.length > 0) {
+        formData.append(
+          "existingGalleryMeta",
+          JSON.stringify(
+            existingGallery.map((item) => ({
+              productImageId: item.productImageId,
+              altText: item.altText || "",
+            })),
+          ),
+        );
+      }
 
       const response = await apiUploadRequest(
         `/combo-products?id=${comboId}`,
@@ -455,10 +511,14 @@ export default function EditComboPackPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Description</label>
-            <textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What's included in this combo..." className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm text-gray-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 focus:bg-white transition-all placeholder-gray-400 resize-none leading-relaxed" />
-          </div>
+          <RichTextEditor
+            label="Description"
+            value={description}
+            onChange={setDescription}
+            rows={5}
+            placeholder="What's included in this combo..."
+            helpText="Supports plain text or formatted rich text."
+          />
 
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Price Summary</label>
@@ -506,6 +566,13 @@ export default function EditComboPackPage() {
                 </>
               )}
             </label>
+            <input
+              type="text"
+              value={mainImageAltText}
+              onChange={(e) => setMainImageAltText(e.target.value)}
+              placeholder="Main combo image alt text"
+              className={inputClass}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -527,7 +594,7 @@ export default function EditComboPackPage() {
                       />
                     ))}
                   </div>
-                  <p className="text-xs text-emerald-600 font-medium">{galleryPreviews.length} image{galleryPreviews.length > 1 ? "s" : ""} selected</p>
+                  <p className="text-xs text-emerald-600 font-medium">{galleryPreviews.length} image{galleryPreviews.length > 1 ? "s" : ""} selected (click to replace)</p>
                 </>
               ) : (
                 <>
@@ -539,7 +606,61 @@ export default function EditComboPackPage() {
                 </>
               )}
             </label>
+            {comboGallery.length > 0 ? (
+              <div className="space-y-2 mt-1">
+                {comboGallery.map((file, index) => (
+                  <input
+                    key={`${file.name}-${index}`}
+                    type="text"
+                    value={galleryAlts[index] || ""}
+                    onChange={(e) =>
+                      setGalleryAlts((prev) => prev.map((v, i) => (i === index ? e.target.value : v)))
+                    }
+                    placeholder={`Gallery image #${index + 1} alt text`}
+                    className={inputClass}
+                  />
+                ))}
+              </div>
+            ) : existingGallery.length > 0 ? (
+              <div className="space-y-2 mt-1">
+                {existingGallery.map((item, index) => (
+                  <input
+                    key={item.productImageId || index}
+                    type="text"
+                    value={item.altText || ""}
+                    onChange={(e) =>
+                      setExistingGallery((prev) =>
+                        prev.map((row, i) => (i === index ? { ...row, altText: e.target.value } : row)),
+                      )
+                    }
+                    placeholder={`Existing gallery image #${index + 1} alt text`}
+                    className={inputClass}
+                  />
+                ))}
+              </div>
+            ) : null}
           </div>
+        </div>
+
+        <div className="border-t border-gray-100 pt-4">
+          <h2 className="text-sm font-bold text-gray-700 uppercase tracking-wider mb-3">
+            SEO &amp; Open Graph
+          </h2>
+          <SeoEditorPanel
+            values={seoValues}
+            onChange={(key, val) => setSeoValues((prev) => ({ ...prev, [key]: val }))}
+            defaultTitle={comboName ? `${comboName} | Nityagro` : "Combo Pack | Nityagro"}
+            defaultDescription={description}
+            previewPath={`/combo-products/${seoValues.slug || comboId || comboCode || "combo"}`}
+            bodyContent={description}
+            showSlug
+            slugHelp="Optional URL-friendly slug. Existing combo ID URLs continue working."
+            showCanonical
+            showOpenGraph
+            altTextChecks={[
+              { label: "Main image alt text", filled: Boolean(mainImageAltText.trim()) },
+            ]}
+          />
         </div>
 
         <div className="flex items-center justify-between pt-4 gap-4 border-t border-gray-100">

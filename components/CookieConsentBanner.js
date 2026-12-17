@@ -1,31 +1,32 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Cookies from "js-cookie";
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 
 const COOKIE_NAME = "cookie_consent";
+const emptySubscribe = () => () => {};
 
 export default function CookieConsentBanner() {
-  const [visible, setVisible] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  const [dismissed, setDismissed] = useState(false);
 
-  useEffect(() => {
-    const consent = Cookies.get(COOKIE_NAME);
-    if (!consent) {
-      setVisible(true);
-    }
-  }, []);
+  const visible = mounted && !dismissed && !Cookies.get(COOKIE_NAME);
 
   const handleAccept = () => {
     Cookies.set(COOKIE_NAME, "accepted", { expires: 7 });
     // toast.error("Cookie consent denied !");
-    setVisible(false);
+    setDismissed(true);
   };
 
   const handleReject = () => {
     // Cookies.set(COOKIE_NAME, "rejected", { expires: 7 });
     toast.error("Cookie consent denied !");
-    setVisible(false);
+    setDismissed(true);
   };
 
   if (!visible) return null;

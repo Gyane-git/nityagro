@@ -108,13 +108,13 @@ function ComboCard({ combo }) {
       </div>
 
       <Link
-        href={`/combo-products/${combo.comboProductId}`}
+        href={`/combo-products/${combo.slug || combo.comboProductId}`}
         className="flex flex-col"
       >
         <div className="relative w-full bg-gray-50 h-40">
           <img
             src={image}
-            alt={combo.comboName || "Combo pack"}
+            alt={combo.imageAltText || combo.comboName || "Combo pack"}
             onError={(event) => (event.currentTarget.src = "/no-image.png")}
             className="w-full h-full object-contain p-3"
           />
@@ -153,7 +153,7 @@ function ComboCard({ combo }) {
 
       <div className="px-3 pb-3 pt-1">
         <Link
-          href={`/combo-products/${combo.comboProductId}`}
+          href={`/combo-products/${combo.slug || combo.comboProductId}`}
           className={`w-full py-2 rounded text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
             outOfStock
               ? "bg-gray-500 hover:bg-gray-600"

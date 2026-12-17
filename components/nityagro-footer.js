@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { MailIcon, PhoneIcon } from "lucide-react";
 
 // ─── Social Icons ─────────────────────────────────────────────────────────────
@@ -124,7 +124,7 @@ const CUSTOMER_SUPPORT = [
 
 const COMPANY = [
   { label: "About Nityagro", href: "/about" },
-
+  { label: "Blog", href: "/blog" },
   { label: "Contact Us", href: "/contact-us" },
 ];
 
@@ -142,13 +142,15 @@ const MOBILE_NAV = [
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+const emptySubscribe = () => () => {};
+
 export default function Footer() {
   const pathname = usePathname();
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const isMounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
   return (
     <>

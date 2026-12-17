@@ -25,6 +25,27 @@ interface Category {
   image: string;
 }
 
+interface ApiProductItem {
+  id?: string;
+  name?: string;
+  categoryName?: string;
+  categoryId?: string;
+  sellPrice?: number | string;
+  actualPrice?: number | string;
+  mainImage?: string;
+  images?: Array<{ mainImage?: string }>;
+  brandName?: string;
+  availableQuantity?: number | string;
+  flashSaleProduct?: boolean;
+  todayDeals?: boolean;
+}
+
+interface ApiCategoryItem {
+  id?: string;
+  category?: string;
+  image?: string;
+}
+
 function resolveImageUrl(imageUrl?: string | null) {
   if (!imageUrl) return "/yumei_logo.png";
   if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
@@ -55,10 +76,10 @@ export default function AllProductPage() {
 
         // Fetch products
         const productsResult = await apiRequest("/products", false);
-        const apiProducts = productsResult?.products || [];
+        const apiProducts = (productsResult?.products || []) as ApiProductItem[];
 
-        const mappedProducts: Product[] = apiProducts.map((p: any) => ({
-          id: p.id,
+        const mappedProducts: Product[] = apiProducts.map((p) => ({
+          id: p.id || "",
           title: p.name || "Unnamed Product",
           category: p.categoryName || "Uncategorized",
           categoryId: p.categoryId || "",
@@ -76,11 +97,11 @@ export default function AllProductPage() {
 
         // Fetch categories
         const categoriesResult = await apiRequest("/categories", false);
-        const apiCategories = categoriesResult?.data?.categories || [];
+        const apiCategories = (categoriesResult?.data?.categories || []) as ApiCategoryItem[];
 
-        const mappedCategories: Category[] = apiCategories.map((c: any) => ({
-          id: c.id,
-          category: c.category,
+        const mappedCategories: Category[] = apiCategories.map((c) => ({
+          id: c.id || "",
+          category: c.category || "",
           image: c.image || "/yumei_logo.png",
         }));
 

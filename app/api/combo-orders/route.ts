@@ -5,7 +5,31 @@ import {
   decrementComboItemsStock,
   getComboAvailability,
   resolveComboItems,
+  type ResolvedComboItem,
 } from "@/lib/comboItems";
+
+type ComboOrderRecord = {
+  comboOrderId: bigint;
+  comboProductId: bigint;
+  totalAmount?: unknown;
+  productTotal?: unknown;
+  deliveryCharge?: unknown;
+  quantity?: unknown;
+  orderStatus?: string | null;
+  paymentStatus?: string | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+  comboProduct?: {
+    comboProductId?: bigint;
+    comboName?: string | null;
+    comboCode?: string | null;
+    comboDescription?: string | null;
+    productCodes?: string | null;
+    comboPrice?: unknown;
+    productImages?: Array<{ isMain?: boolean; imageUrl?: string | null }>;
+    comboItems?: ResolvedComboItem[];
+  } | null;
+};
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -32,11 +56,11 @@ function normalizePaymentStatus(value: string | null | undefined) {
   return status;
 }
 
-function mapComboOrder(order: any) {
+function mapComboOrder(order: ComboOrderRecord) {
   const images = Array.isArray(order.comboProduct?.productImages)
     ? order.comboProduct.productImages
     : [];
-  const mainImage = images.find((image: any) => image.isMain)?.imageUrl || images[0]?.imageUrl || "/no-image.png";
+  const mainImage = images.find((image) => image.isMain)?.imageUrl || images[0]?.imageUrl || "/no-image.png";
 
   const comboItems = Array.isArray(order.comboProduct?.comboItems)
     ? order.comboProduct.comboItems
@@ -149,7 +173,7 @@ export async function POST(req: Request) {
     const availability = getComboAvailability(comboItems, qty);
     if (availability.comboOutOfStock) {
       const itemNames = availability.outOfStockItems
-        .map((item: any) => item.name)
+        .map((item) => item.name)
         .filter(Boolean)
         .join(", ");
       return NextResponse.json(

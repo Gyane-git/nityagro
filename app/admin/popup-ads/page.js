@@ -7,6 +7,20 @@ import useConfirmModalStore from "@/store/confirmModalStore";
 
 const API_URL = "/api/popup-ads";
 
+async function requestPopupAds() {
+  const res = await fetch(API_URL);
+  const json = await res.json();
+
+  return (json.data?.popupAds || []).map((item) => ({
+    id: item.id,
+    title: item.title || "Untitled popup",
+    description: item.popupDescription || "",
+    imageUrl: item.imageUrl || "",
+    isActive: Boolean(item.isActive),
+    updatedAt: item.updatedAt || "",
+  }));
+}
+
 export default function PopupAdsAdmin() {
   const openConfirm = useConfirmModalStore((state) => state.open);
   const [ads, setAds] = useState([]);
@@ -30,18 +44,7 @@ export default function PopupAdsAdmin() {
 
   const fetchAds = async () => {
     try {
-      const res = await fetch(API_URL);
-      const json = await res.json();
-
-      const parsedAds = (json.data?.popupAds || []).map((item) => ({
-        id: item.id,
-        title: item.title || "Untitled popup",
-        description: item.popupDescription || "",
-        imageUrl: item.imageUrl || "",
-        isActive: Boolean(item.isActive),
-        updatedAt: item.updatedAt || "",
-      }));
-
+      const parsedAds = await requestPopupAds();
       setAds(parsedAds);
     } catch (err) {
       console.error("Failed to fetch popup ads:", err);
@@ -50,7 +53,16 @@ export default function PopupAdsAdmin() {
   };
 
   useEffect(() => {
-    fetchAds();
+    const run = async () => {
+      try {
+        const parsedAds = await requestPopupAds();
+        setAds(parsedAds);
+      } catch (err) {
+        console.error("Failed to fetch popup ads:", err);
+        toast.error("Failed to fetch popup ads");
+      }
+    };
+    void run();
   }, []);
 
   const handleInputChange = (e) => {

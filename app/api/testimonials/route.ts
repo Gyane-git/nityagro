@@ -13,7 +13,22 @@ const corsHeaders = {
 const UPLOAD_DIR = getPublicUploadDir("uploads", "testimonials");
 const PUBLIC_DIR = "/uploads/testimonials";
 
-function serialize(item: any) {
+type TestimonialRecord = {
+  testimonialsId: bigint;
+  userId?: bigint | null;
+  name?: string | null;
+  title?: string | null;
+  message?: string | null;
+  designation?: string | null;
+  image?: string | null;
+  socialVideoUrl?: string | null;
+  starRating?: number | bigint | null;
+  testimonialStatus?: boolean | null;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+};
+
+function serialize(item: TestimonialRecord) {
   return {
     id: item.testimonialsId.toString(),
     testimonialsId: item.testimonialsId.toString(),

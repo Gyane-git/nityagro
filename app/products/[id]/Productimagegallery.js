@@ -10,7 +10,7 @@ const PlayIcon = () => (
   </div>
 );
 
-export default function ProductImageGallery({ images = [] }) {
+export default function ProductImageGallery({ images = [], imageAlts = [], defaultAlt = "Product image" }) {
   const [selected, setSelected] = useState(0);
   const [zoomActive, setZoomActive] = useState(false);
   const [zoomPosition, setZoomPosition] = useState({ x: 50, y: 50 });
@@ -25,6 +25,10 @@ export default function ProductImageGallery({ images = [] }) {
   };
 
   const imgs = (images.length > 0 ? images : fallback).map((src) => normalizeImageSrc(src));
+  const getAlt = (idx) => {
+    const custom = Array.isArray(imageAlts) ? imageAlts[idx] : "";
+    return (typeof custom === "string" && custom.trim()) || `${defaultAlt}${imgs.length > 1 ? ` - view ${idx + 1}` : ""}`;
+  };
   const selectedImageUrl = imgs[selected] || imgs[0] || "/no-image.png";
   const displayImageUrl = failedImages[selectedImageUrl] ? "/no-image.png" : selectedImageUrl;
 
@@ -147,7 +151,7 @@ export default function ProductImageGallery({ images = [] }) {
                 background: "#F9FAFB",
               }}
             >
-              <img src={failedImages[src] ? "/no-image.png" : src} alt={`Thumbnail ${i + 1}`} className="absolute inset-0 w-full h-full object-contain p-2" onError={() => markImageFailed(src)} />
+              <img src={failedImages[src] ? "/no-image.png" : src} alt={getAlt(i)} className="absolute inset-0 w-full h-full object-contain p-2" onError={() => markImageFailed(src)} />
               {i === 1 && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/20">
                   <PlayIcon />
@@ -173,7 +177,7 @@ export default function ProductImageGallery({ images = [] }) {
             });
           }}
         >
-          <img src={displayImageUrl} alt="Product main" className={`absolute inset-0 w-full h-full object-contain p-2 transition-transform duration-500 ${zoomActive ? "scale-110" : "scale-100"}`} onError={() => markImageFailed(selectedImageUrl)} />
+          <img src={displayImageUrl} alt={getAlt(selected)} className={`absolute inset-0 w-full h-full object-contain p-2 transition-transform duration-500 ${zoomActive ? "scale-110" : "scale-100"}`} onError={() => markImageFailed(selectedImageUrl)} />
 
           {zoomActive && (
             <div
@@ -204,7 +208,7 @@ export default function ProductImageGallery({ images = [] }) {
               background: "#F9FAFB",
             }}
           >
-            <img src={failedImages[src] ? "/no-image.png" : src} alt={`Thumbnail ${i + 1}`} className="absolute inset-0 w-full h-full object-contain p-2" onError={() => markImageFailed(src)} />
+            <img src={failedImages[src] ? "/no-image.png" : src} alt={getAlt(i)} className="absolute inset-0 w-full h-full object-contain p-2" onError={() => markImageFailed(src)} />
             {i === 1 && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/20">
                 <PlayIcon />

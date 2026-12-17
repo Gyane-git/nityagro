@@ -41,10 +41,12 @@ function ProductsPageContent() {
           .filter((item) => item.productStatus !== false)
           .map((item) => ({
             id: Number(item.productId),
+            slug: item.slug || null,
             name: item.subGroupName || item.productName || "Unnamed Product",
             category: item.categoryId || "",
             price: Number(item.sellingPrice ?? item.actualPrice ?? 0),
             image: item.pImage || "/products/mustard-oil.png",
+            imageAltText: item.imageAltText || "",
             rating: 4,
             reviews: 0,
             badge: item.specialOffer ? "Best Seller" : null,

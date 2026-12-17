@@ -21,17 +21,25 @@ export default function OmsOrderSyncsPage() {
   const [loading, setLoading] = useState(false);
   const [retryingId, setRetryingId] = useState(null);
 
+  const fetchLogsData = async (currentStatus) => {
+    const response = await fetch(`/api/admin/oms-order-syncs?status=${currentStatus}`, {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload?.success) throw new Error(payload?.message || "Failed to load OMS logs");
+    return {
+      rows: Array.isArray(payload.data) ? payload.data : [],
+      meta: payload.meta || { failedCount: 0, total: 0 },
+    };
+  };
+
   const loadLogs = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/admin/oms-order-syncs?status=${status}`, {
-        credentials: "include",
-        headers: { Accept: "application/json" },
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload?.success) throw new Error(payload?.message || "Failed to load OMS logs");
-      setRows(Array.isArray(payload.data) ? payload.data : []);
-      setMeta(payload.meta || { failedCount: 0, total: 0 });
+      const data = await fetchLogsData(status);
+      setRows(data.rows);
+      setMeta(data.meta);
     } catch (error) {
       toast.error(error?.message || "Failed to load OMS logs");
       setRows([]);
@@ -41,8 +49,20 @@ export default function OmsOrderSyncsPage() {
   };
 
   useEffect(() => {
-    loadLogs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const run = async () => {
+      setLoading(true);
+      try {
+        const data = await fetchLogsData(status);
+        setRows(data.rows);
+        setMeta(data.meta);
+      } catch (error) {
+        toast.error(error?.message || "Failed to load OMS logs");
+        setRows([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    void run();
   }, [status]);
 
   const retry = async (id) => {

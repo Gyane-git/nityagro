@@ -126,6 +126,17 @@ export default function SideHeaderBar() {
     { icon: FileText, label: "FAQs", path: "/admin/faqs", permission: "faqs" },
     { icon: MessageSquare, label: "Testimonials", path: "/admin/testimonials", permission: "testimonials" },
     { icon: Star, label: "Product Reviews", path: "/admin/product-reviews", permission: "product-reviews" },
+    {
+      icon: FileText,
+      label: "Blog",
+      permission: "blog",
+      expandable: true,
+      children: [
+        { name: "All Posts", path: "/admin/blog" },
+        { name: "New Post", path: "/admin/blog/new" },
+      ],
+    },
+    { icon: FileText, label: "Page Content", path: "/admin/comp-info", permission: "company-info" },
     { icon: Search, label: "SEO Manager", path: "/admin/seo", permission: "seo" },
     { icon: Users, label: "Admin Users", path: "/admin/users", permission: "users" },
   ];

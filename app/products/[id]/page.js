@@ -9,6 +9,14 @@ import { prisma } from "@/lib/prisma";
 import { refreshLocalStockFromOms } from "@/lib/omsStock";
 import { toStockBigInt } from "@/lib/stockQuantity";
 import { unstable_noStore as noStore } from "next/cache";
+import RichTextContent from "@/components/RichTextContent";
+import JsonLd from "@/components/seo/JsonLd";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqPageJsonLd,
+  buildProductJsonLd,
+  parseProductFaqs,
+} from "@/lib/seoHelpers";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -34,55 +42,30 @@ function Breadcrumb({ productName }) {
 export default async function ProductDetailPage({ params }) {
   noStore();
   const { id } = await params;
-  const isNumericId = /^\d+$/.test(String(id));
-  let product = null;
+  const decodedId = decodeURIComponent(String(id));
+  const isNumericId = /^\d+$/.test(decodedId);
 
-  if (isNumericId) {
-    product = await prisma.products.findUnique({
-      where: {
-        productId: BigInt(id),
-      },
-      include: {
-        images: true,
-        reviews: {
-          where: { reviewStatus: true },
-          orderBy: { createdAt: "desc" },
-          include: { users: { select: { name: true } } },
-        },
-      },
-    });
+  const includeRelations = {
+    images: {
+      orderBy: { productImageId: "asc" },
+    },
+    reviews: {
+      where: { reviewStatus: true },
+      orderBy: { createdAt: "desc" },
+      include: { users: { select: { name: true } } },
+    },
+    faqs: {
+      where: { faqStatus: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+    },
+  };
 
-    // Backward compatibility for routes that use productCode in URL.
-    if (!product) {
-      product = await prisma.products.findFirst({
-        where: {
-          productCode: String(id),
-        },
-        include: {
-          images: true,
-          reviews: {
-            where: { reviewStatus: true },
-            orderBy: { createdAt: "desc" },
-            include: { users: { select: { name: true } } },
-          },
-        },
-      });
-    }
-  } else {
-    product = await prisma.products.findFirst({
-      where: {
-        productCode: String(id),
-      },
-      include: {
-        images: true,
-        reviews: {
-          where: { reviewStatus: true },
-          orderBy: { createdAt: "desc" },
-          include: { users: { select: { name: true } } },
-        },
-      },
-    });
-  }
+  let product = await prisma.products.findFirst({
+    where: isNumericId
+      ? { OR: [{ productId: BigInt(decodedId) }, { productCode: decodedId }, { slug: decodedId }] }
+      : { OR: [{ productCode: decodedId }, { slug: decodedId }] },
+    include: includeRelations,
+  });
 
   if (!product || product.productStatus === false) {
     notFound();
@@ -106,9 +89,33 @@ export default async function ProductDetailPage({ params }) {
     }
   }
 
-  const safeProduct = JSON.parse(JSON.stringify(product, (_, value) => (typeof value === "bigint" ? value.toString() : value)));
+  const safeProduct = JSON.parse(
+    JSON.stringify(product, (_, value) => (typeof value === "bigint" ? value.toString() : value)),
+  );
 
-  const galleryImages = [...(Array.isArray(safeProduct.images) ? safeProduct.images.map((item) => item.imageUrl).filter(Boolean) : []), ...(safeProduct.pImage ? [safeProduct.pImage] : [])].filter((value, index, arr) => arr.indexOf(value) === index);
+  const productName = safeProduct.subGroupName || safeProduct.productName || "Unnamed Product";
+
+  const rawMedia = [];
+  if (safeProduct.pImage) {
+    rawMedia.push({
+      url: safeProduct.pImage,
+      alt: safeProduct.imageAltText || productName,
+    });
+  }
+  if (Array.isArray(safeProduct.images)) {
+    for (const item of safeProduct.images) {
+      if (item?.imageUrl && !rawMedia.some((m) => m.url === item.imageUrl)) {
+        rawMedia.push({
+          url: item.imageUrl,
+          alt: item.altText || productName,
+        });
+      }
+    }
+  }
+
+  const galleryImages = rawMedia.map((m) => m.url);
+  const galleryAlts = rawMedia.map((m) => m.alt);
+
   const customerReviews = (Array.isArray(safeProduct.reviews) ? safeProduct.reviews : []).map((review) => ({
     id: String(review.productReviewId),
     name: review.users?.name || "Customer",
@@ -120,14 +127,38 @@ export default async function ProductDetailPage({ params }) {
     ? Number((customerReviews.reduce((total, review) => total + review.rating, 0) / customerReviews.length).toFixed(1))
     : 0;
 
+  const inlineFaqs = parseProductFaqs(safeProduct.productFaqs)
+    .filter((item) => item.isActive !== false)
+    .map((item, idx) => ({
+      id: `inline-${idx}`,
+      question: item.question,
+      answer: item.answer,
+      internalLinkLabel: null,
+      internalLinkUrl: null,
+    }));
+
+  const relationFaqs = (Array.isArray(safeProduct.faqs) ? safeProduct.faqs : []).map((item) => ({
+    id: `faq-${item.faqsId}`,
+    question: item.question,
+    answer: item.answer || "",
+    internalLinkLabel: item.internalLinkLabel || null,
+    internalLinkUrl: item.internalLinkUrl || null,
+  }));
+
+  const mergedFaqs = [...inlineFaqs, ...relationFaqs].filter(
+    (item) => item.question && item.answer,
+  );
+
   const normalizedProduct = {
     id: Number(safeProduct.productId),
     productCode: safeProduct.productCode || "",
     sku: safeProduct.sku || safeProduct.productCode || "",
-    name: safeProduct.subGroupName || safeProduct.productName || "Unnamed Product",
+    name: productName,
     label: safeProduct.productName || "",
     image: safeProduct.pImage || "/products/mustard-oil.png",
+    imageAltText: safeProduct.imageAltText || productName,
     images: galleryImages.length > 0 ? galleryImages : ["/products/mustard-oil.png"],
+    imageAlts: galleryAlts.length > 0 ? galleryAlts : [productName],
     customerReviews,
     rating,
     reviews: customerReviews.length,
@@ -143,9 +174,34 @@ export default async function ProductDetailPage({ params }) {
     availableQuantity: Number(safeProduct.availableQuantity ?? safeProduct.stockQuantity ?? 0),
   };
 
+  const productPath = `/products/${safeProduct.slug || safeProduct.productId}`;
+  const productJsonLd = buildProductJsonLd({
+    name: normalizedProduct.name,
+    description: safeProduct.seoDescription || normalizedProduct.productDescription,
+    sku: normalizedProduct.sku,
+    images: normalizedProduct.images,
+    url: productPath,
+    price: normalizedProduct.price,
+    inStock: normalizedProduct.stockQuantity > 0,
+    rating: normalizedProduct.rating,
+    reviewCount: normalizedProduct.reviews,
+    reviews: customerReviews,
+  });
+
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", url: "/" },
+    { name: "Products", url: "/products" },
+    { name: normalizedProduct.name, url: productPath },
+  ]);
+
+  const faqJsonLd = buildFaqPageJsonLd(
+    mergedFaqs.map((f) => ({ question: f.question, answer: f.answer })),
+  );
+
   return (
     <main className="min-h-screen bg-white">
-      {/* <div className="mx-auto px-4 sm:px-6 py-4 md:py-6" style={{ maxWidth: "1440px" }}> */}
+      <JsonLd data={[productJsonLd, breadcrumbJsonLd, ...(faqJsonLd ? [faqJsonLd] : [])]} />
+
       <div className="mx-auto px-4 sm:px-6 py-4 md:py-6" style={{ maxWidth: "1440px" }}>
         {/* ── Banner ── */}
         <Banner />
@@ -187,6 +243,44 @@ export default async function ProductDetailPage({ params }) {
 
         {/* ── Tabs ── */}
         <ProductTabs product={normalizedProduct} />
+
+        {/* ── Product FAQs ── */}
+        {mergedFaqs.length > 0 && (
+          <section className="mt-10 rounded-2xl border border-gray-100 bg-[#FAF8F4] p-5 sm:p-7">
+            <h2 className="mb-5 text-xl font-bold text-[#00462C]">
+              Frequently Asked Questions about {normalizedProduct.name}
+            </h2>
+            <div className="space-y-3">
+              {mergedFaqs.map((faq) => (
+                <details
+                  key={faq.id}
+                  className="group rounded-xl border border-gray-200 bg-white px-5 py-4"
+                >
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-3 font-semibold text-sm sm:text-base text-gray-900">
+                    <span>{faq.question}</span>
+                    <span className="text-[#00462C] text-lg font-bold group-open:rotate-45 transition-transform">
+                      +
+                    </span>
+                  </summary>
+                  <div className="mt-3 pt-3 border-t border-gray-100">
+                    <RichTextContent
+                      content={faq.answer}
+                      className="text-sm text-gray-700 leading-relaxed"
+                    />
+                    {faq.internalLinkUrl ? (
+                      <Link
+                        href={faq.internalLinkUrl}
+                        className="inline-block mt-2 text-xs font-semibold text-[#00462C] hover:underline"
+                      >
+                        {faq.internalLinkLabel || "Learn more"} →
+                      </Link>
+                    ) : null}
+                  </div>
+                </details>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── Divider ── */}
         <div className="border-t border-gray-200 my-10" />

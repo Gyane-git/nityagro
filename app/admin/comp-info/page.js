@@ -1,192 +1,345 @@
 "use client";
-import { useState } from 'react';
-import { ArrowLeft, Save, Eye, Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight } from 'lucide-react';
+
+import { useCallback, useEffect, useState } from "react";
+import { Eye, FileText, Globe2, Loader2, Save } from "lucide-react";
+import toast from "react-hot-toast";
+import RichTextEditor from "@/components/admin/RichTextEditor";
+import SeoEditorPanel from "@/components/admin/SeoEditorPanel";
+import RichTextContent from "@/components/RichTextContent";
+import { COMPANY_PAGE_DEFS } from "@/lib/companyInfo";
+import { getAdminAuthHeaders } from "@/lib/adminHeaders";
+
+const EMPTY_CONTENT = {
+  companyInfo: "",
+  companyDescription: "",
+  companyMission: "",
+  aboutContent: "",
+  privacyPolicy: "",
+  termConditions: "",
+  returnPolicy: "",
+  shippingPolicy: "",
+};
+
+function makeEmptySeo() {
+  return COMPANY_PAGE_DEFS.map((def) => ({
+    path: def.path,
+    status: "published",
+    seoTitle: "",
+    seoDescription: "",
+    focusKeyword: "",
+    canonicalUrl: "",
+    openGraphTitle: "",
+    openGraphDescription: "",
+    openGraphImage: "",
+    noIndex: false,
+    noFollow: false,
+    schemaJson: "",
+  }));
+}
 
 export default function CompanyInfoPage() {
-  const [sections, setSections] = useState([
-    {
-      id: 1,
-      title: 'Company Info',
-      content: 'We are a leading company in our industry, dedicated to providing exceptional services and products to our customers worldwide.'
-    },
-    {
-      id: 2,
-      title: 'Privacy Policy',
-      content: 'To innovate and deliver high-quality solutions that empower businesses and individuals to achieve their goals.'
-    },
-    {
-      id: 3,
-      title: 'Return & Refund Policy',
-      content: 'To be the most trusted and respected company in our field, known for excellence, integrity, and innovation.'
-    }
-  ]);
-
-  const [successMessage, setSuccessMessage] = useState(false);
+  const [content, setContent] = useState(EMPTY_CONTENT);
+  const [pagesSeo, setPagesSeo] = useState(makeEmptySeo);
+  const [activeKey, setActiveKey] = useState("aboutContent");
   const [previewMode, setPreviewMode] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const handleTitleChange = (id, value) => {
-    setSections(sections.map(section => 
-      section.id === id ? { ...section, title: value } : section
-    ));
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/company-info", {
+        cache: "no-store",
+        credentials: "include",
+        headers: getAdminAuthHeaders(),
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload?.success) {
+        throw new Error(payload?.message || "Failed to load page content");
+      }
+      const data = payload.data || {};
+      setContent({
+        companyInfo: data.companyInfo || "",
+        companyDescription: data.companyDescription || "",
+        companyMission: data.companyMission || "",
+        aboutContent: data.aboutContent || "",
+        privacyPolicy: data.privacyPolicy || "",
+        termConditions: data.termConditions || "",
+        returnPolicy: data.returnPolicy || "",
+        shippingPolicy: data.shippingPolicy || "",
+      });
+      if (Array.isArray(data.pagesSeo) && data.pagesSeo.length > 0) {
+        setPagesSeo(data.pagesSeo);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to load page content");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
+
+  const activeDef = COMPANY_PAGE_DEFS.find((def) => def.key === activeKey) || null;
+  const activeSeo = activeDef
+    ? pagesSeo.find((item) => item.path === activeDef.path) || {
+        path: activeDef.path,
+        status: "published",
+        seoTitle: "",
+        seoDescription: "",
+        focusKeyword: "",
+        canonicalUrl: "",
+        openGraphTitle: "",
+        openGraphDescription: "",
+        openGraphImage: "",
+        noIndex: false,
+        noFollow: false,
+        schemaJson: "",
+      }
+    : null;
+
+  const updatePageSeo = (path, key, value) => {
+    setPagesSeo((prev) =>
+      prev.map((item) => (item.path === path ? { ...item, [key]: value } : item)),
+    );
   };
 
-  const handleContentChange = (id, value) => {
-    setSections(sections.map(section => 
-      section.id === id ? { ...section, content: value } : section
-    ));
+  const handleSave = async () => {
+    setSaving(true);
+    const toastId = toast.loading("Saving page content & SEO...");
+    try {
+      const res = await fetch("/api/admin/company-info", {
+        method: "PUT",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAdminAuthHeaders(),
+        },
+        body: JSON.stringify({
+          ...content,
+          pagesSeo,
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload?.success) {
+        throw new Error(payload?.message || "Failed to save changes");
+      }
+      toast.success(payload.message || "Saved successfully", { id: toastId });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save changes", {
+        id: toastId,
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleSubmit = () => {
-    console.log('Company info updated:', sections);
-    setSuccessMessage(true);
-    setTimeout(() => setSuccessMessage(false), 3000);
-  };
-
-  const EditorToolbar = () => (
-    <div className="flex flex-wrap gap-1 p-2 bg-gray-100 border-b border-gray-300 rounded-t-lg">
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Bold">
-        <Bold className="w-4 h-4 text-gray-700" />
-      </button>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Italic">
-        <Italic className="w-4 h-4 text-gray-700" />
-      </button>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Underline">
-        <Underline className="w-4 h-4 text-gray-700" />
-      </button>
-      <div className="w-px bg-gray-300 mx-1"></div>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Bullet List">
-        <List className="w-4 h-4 text-gray-700" />
-      </button>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Numbered List">
-        <ListOrdered className="w-4 h-4 text-gray-700" />
-      </button>
-      <div className="w-px bg-gray-300 mx-1"></div>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Align Left">
-        <AlignLeft className="w-4 h-4 text-gray-700" />
-      </button>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Align Center">
-        <AlignCenter className="w-4 h-4 text-gray-700" />
-      </button>
-      <button className="p-2 hover:bg-gray-200 rounded transition" title="Align Right">
-        <AlignRight className="w-4 h-4 text-gray-700" />
-      </button>
-    </div>
-  );
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center text-gray-500 gap-2">
+        <Loader2 className="w-5 h-5 animate-spin" />
+        Loading page content...
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 p-4 md:p-8">
-      <div className="max-w-5xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <div className="flex justify-between items-center">
-              <div>
-                <h1 className="text-3xl font-bold bg-gradient-to-r from-orange-600 to-yellow-600 bg-clip-text text-transparent">
-                  Company Information
-                </h1>
-                <p className="text-gray-600 mt-2">Manage your company's public information and content</p>
-              </div>
-              <button
-                onClick={() => setPreviewMode(!previewMode)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition ${
-                  previewMode 
-                    ? 'bg-orange-500 text-white' 
-                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                }`}
-              >
-                <Eye className="w-4 h-4" />
-                {previewMode ? 'Edit Mode' : 'Preview'}
-              </button>
-            </div>
-          </div>
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+      <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Page Content &amp; Policy Manager</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Edit public policy pages, About Nityagro content, and their SEO metadata.
+          </p>
         </div>
 
-        {/* Success Message */}
-        {successMessage && (
-          <div className="mb-6 bg-green-50 border-l-4 border-green-500 p-4 rounded-lg shadow animate-pulse">
-            <p className="text-green-700 font-semibold">✓ Company information updated successfully!</p>
-          </div>
-        )}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setPreviewMode((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-semibold transition ${
+              previewMode
+                ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <Eye className="w-4 h-4" />
+            {previewMode ? "Back to Editor" : "Preview"}
+          </button>
 
-        {/* Content Sections */}
-        {previewMode ? (
-          // Preview Mode
-          <div className="space-y-6">
-            {sections.map((section) => (
-              <div key={section.id} className="bg-white rounded-lg shadow-lg p-8">
-                <h2 className="text-2xl font-bold text-gray-800 mb-4">{section.title}</h2>
-                <div className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                  {section.content}
-                </div>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#00462C] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0b5a3b] disabled:opacity-60 transition-colors"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? "Saving..." : "Save All Changes"}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+        <aside className="bg-white rounded-xl border border-gray-200 p-3 shadow-sm space-y-1">
+          {COMPANY_PAGE_DEFS.map((def) => (
+            <button
+              key={def.key}
+              type="button"
+              onClick={() => setActiveKey(def.key)}
+              className={`w-full text-left px-3.5 py-2.5 rounded-lg transition-colors flex items-center justify-between gap-2 ${
+                activeKey === def.key
+                  ? "bg-emerald-50 text-[#00462C] font-semibold"
+                  : "text-gray-700 hover:bg-gray-50"
+              }`}
+            >
+              <span className="text-sm flex items-center gap-2">
+                <FileText className="w-4 h-4 shrink-0" />
+                {def.label}
+              </span>
+              <span className="text-[11px] text-gray-400 font-mono">{def.path}</span>
+            </button>
+          ))}
+          <div className="my-2 border-t border-gray-100" />
+          <button
+            type="button"
+            onClick={() => setActiveKey("companyProfile")}
+            className={`w-full text-left px-3.5 py-2.5 rounded-lg transition-colors flex items-center gap-2 ${
+              activeKey === "companyProfile"
+                ? "bg-emerald-50 text-[#00462C] font-semibold"
+                : "text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            <Globe2 className="w-4 h-4 shrink-0" />
+            <span className="text-sm">Company Profile &amp; Mission</span>
+          </button>
+        </aside>
+
+        <div className="lg:col-span-3 space-y-6">
+          {activeKey === "companyProfile" ? (
+            <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-6">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">Company Profile &amp; Mission</h2>
+                <p className="text-xs text-gray-500 mt-1">
+                  General company overview, description, and mission statement.
+                </p>
               </div>
-            ))}
-          </div>
-        ) : (
-          // Edit Mode
-          <div className="space-y-8">
-            {sections.map((section, index) => (
-              <div key={section.id} className="bg-white rounded-lg shadow-lg p-6 transform transition hover:shadow-xl">
-                <div className="flex items-center mb-4">
-                  <div className="bg-gradient-to-r from-orange-500 to-yellow-500 text-white w-8 h-8 rounded-full flex items-center justify-center font-bold mr-3">
-                    {index + 1}
+
+              {previewMode ? (
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-700 mb-2">Company Info</h3>
+                    <RichTextContent content={content.companyInfo} fallback="Not set yet." />
                   </div>
-                  <h3 className="text-lg font-semibold text-gray-700">Section {index + 1}</h3>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-700 mb-2">Company Description</h3>
+                    <RichTextContent content={content.companyDescription} fallback="Not set yet." />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-700 mb-2">Company Mission</h3>
+                    <RichTextContent content={content.companyMission} fallback="Not set yet." />
+                  </div>
                 </div>
-
-                {/* Title Input */}
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Title
-                  </label>
-                  <input
-                    type="text"
-                    value={section.title}
-                    onChange={(e) => handleTitleChange(section.id, e.target.value)}
-                    className="w-full px-4 py-3 text-xl font-bold border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-400 transition"
-                    placeholder="Enter section title"
+              ) : (
+                <>
+                  <RichTextEditor
+                    label="Company Info"
+                    value={content.companyInfo}
+                    onChange={(val) => setContent((prev) => ({ ...prev, companyInfo: val }))}
+                    rows={5}
+                    placeholder="Enter company overview..."
                   />
+                  <RichTextEditor
+                    label="Company Description"
+                    value={content.companyDescription}
+                    onChange={(val) => setContent((prev) => ({ ...prev, companyDescription: val }))}
+                    rows={5}
+                    placeholder="Enter company description..."
+                  />
+                  <RichTextEditor
+                    label="Company Mission"
+                    value={content.companyMission}
+                    onChange={(val) => setContent((prev) => ({ ...prev, companyMission: val }))}
+                    rows={5}
+                    placeholder="Enter company mission..."
+                  />
+                </>
+              )}
+            </div>
+          ) : activeDef ? (
+            <>
+              <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-bold text-gray-900">{activeDef.label}</h2>
+                    <p className="text-xs text-gray-500 mt-0.5">{activeDef.description}</p>
+                  </div>
+                  <span className="text-xs font-mono text-gray-500 bg-gray-100 px-2.5 py-1 rounded">
+                    {activeDef.path}
+                  </span>
                 </div>
 
-                {/* CKEditor-style Textarea */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Content
-                  </label>
-                  <div className="border border-gray-300 rounded-lg overflow-hidden">
-                    <EditorToolbar />
-                    <textarea
-                      value={section.content}
-                      onChange={(e) => handleContentChange(section.id, e.target.value)}
-                      rows="8"
-                      className="w-full px-4 py-3 focus:outline-none focus:ring-2 focus:ring-orange-400 transition resize-none"
-                      placeholder="Enter section content here..."
+                {previewMode ? (
+                  <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-5">
+                    <RichTextContent
+                      content={content[activeDef.key]}
+                      fallback="No custom content set — the public page will display its default structured sections."
                     />
                   </div>
-                  <div className="flex justify-between items-center mt-2 text-xs text-gray-500">
-                    <span>{section.content.length} characters</span>
-                    <span className="text-gray-400">Rich text editor toolbar</span>
-                  </div>
-                </div>
+                ) : (
+                  <RichTextEditor
+                    label={`${activeDef.label} Content`}
+                    value={content[activeDef.key]}
+                    onChange={(val) =>
+                      setContent((prev) => ({ ...prev, [activeDef.key]: val }))
+                    }
+                    rows={12}
+                    placeholder={`Write ${activeDef.label} content here...`}
+                    helpText="Leave blank to keep the default built-in page sections."
+                  />
+                )}
               </div>
-            ))}
-          </div>
-        )}
 
-        {/* Action Buttons */}
-        {!previewMode && (
-          <div className="mt-8 flex gap-4">
-            <button
-              onClick={handleSubmit}
-              className="flex-1 flex items-center justify-center gap-2 px-6 py-4 bg-gradient-to-r from-orange-500 to-yellow-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-yellow-600 transition shadow-lg hover:shadow-xl transform hover:scale-105"
-            >
-              <Save className="w-5 h-5" />
-              Save All Changes
-            </button>
-          </div>
-        )}
+              {activeSeo ? (
+                <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-base font-semibold text-gray-900">
+                      SEO Settings for {activeDef.path}
+                    </h3>
+                    <select
+                      value={activeSeo.status}
+                      onChange={(e) =>
+                        updatePageSeo(activeDef.path, "status", e.target.value)
+                      }
+                      className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-semibold text-gray-800 bg-white outline-none"
+                    >
+                      <option value="published">Published</option>
+                      <option value="draft">Draft (noindex)</option>
+                      <option value="archived">Archived (noindex)</option>
+                    </select>
+                  </div>
 
-        
+                  <SeoEditorPanel
+                    values={activeSeo}
+                    onChange={(key, val) => updatePageSeo(activeDef.path, key, val)}
+                    defaultTitle={activeDef.label}
+                    defaultDescription={content[activeDef.key]}
+                    previewPath={activeDef.path}
+                    bodyContent={content[activeDef.key]}
+                    showCanonical
+                    showOpenGraph
+                    showRobots
+                    showSchema
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );

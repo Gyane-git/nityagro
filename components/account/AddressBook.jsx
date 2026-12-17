@@ -63,32 +63,74 @@ export default function AddressBook({ userId = "1" }) {
     cities: false,
   });
 
+  const loadAddressRows = useCallback(async () => {
+    const token = window.localStorage.getItem("token");
+    const response = await fetch("/api/account/addresses", {
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: "include",
+    }).then((res) => res.json());
+    if (!response.success) {
+      toast.error(response.message || "Failed to fetch addresses");
+      return null;
+    }
+    return Array.isArray(response.data) ? response.data : [];
+  }, []);
+
   const fetchAddresses = useCallback(async () => {
     setLoading(true);
     try {
-      const token = window.localStorage.getItem("token");
-      const response = await fetch("/api/account/addresses", {
-        headers: {
-          Accept: "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: "include",
-      }).then((res) => res.json());
-      if (!response.success) {
-        toast.error(response.message || "Failed to fetch addresses");
-        return;
+      const rows = await loadAddressRows();
+      if (rows) {
+        setAddresses(rows);
+        setAddressesFromServer(rows);
       }
-      const rows = Array.isArray(response.data) ? response.data : [];
-      setAddresses(rows);
-      setAddressesFromServer(rows);
     } finally {
       setLoading(false);
     }
-  }, [setAddressesFromServer, userId]);
+  }, [loadAddressRows, setAddressesFromServer]);
 
   useEffect(() => {
-    fetchAddresses();
-  }, [fetchAddresses]);
+    const run = async () => {
+      setLoading(true);
+      try {
+        const rows = await loadAddressRows();
+        if (rows) {
+          setAddresses(rows);
+          setAddressesFromServer(rows);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    void run();
+  }, [loadAddressRows, setAddressesFromServer, userId]);
+
+  const effectiveProvinceId = useMemo(() => {
+    if (form.provinceId) return form.provinceId;
+    if (!form.province || provinces.length === 0) return "";
+    const matched = provinces.find((province) => normalizeOptionName(province.name) === normalizeOptionName(form.province));
+    return matched ? String(matched.id) : "";
+  }, [form.provinceId, form.province, provinces]);
+
+  const effectiveDistrictId = useMemo(() => {
+    if (form.districtId) return form.districtId;
+    if (!effectiveProvinceId || !form.district || districts.length === 0) return "";
+    const matched = districts.find((district) => normalizeOptionName(district.name) === normalizeOptionName(form.district));
+    return matched ? String(matched.id) : "";
+  }, [form.districtId, effectiveProvinceId, form.district, districts]);
+
+  const effectiveCityId = useMemo(() => {
+    if (form.cityId) return form.cityId;
+    if (!effectiveDistrictId || !form.city || cities.length === 0) return "";
+    const matched = cities.find((city) => normalizeOptionName(city.name) === normalizeOptionName(form.city));
+    return matched ? String(matched.id) : "";
+  }, [form.cityId, effectiveDistrictId, form.city, cities]);
+
+  const visibleDistricts = effectiveProvinceId ? districts : [];
+  const visibleCities = effectiveDistrictId ? cities : [];
 
   useEffect(() => {
     const fetchProvinces = async () => {
@@ -114,15 +156,14 @@ export default function AddressBook({ userId = "1" }) {
   }, []);
 
   useEffect(() => {
-    if (!form.provinceId) {
-      setDistricts([]);
+    if (!effectiveProvinceId) {
       return;
     }
 
     const fetchDistricts = async () => {
       setLocationLoading((prev) => ({ ...prev, districts: true }));
       try {
-        const response = await fetch(`/api/location/districts?province=${encodeURIComponent(form.provinceId)}`, { cache: "no-store" }).then((res) => res.json());
+        const response = await fetch(`/api/location/districts?province=${encodeURIComponent(effectiveProvinceId)}`, { cache: "no-store" }).then((res) => res.json());
         if (!response.success) {
           toast.error(response.message || "Failed to fetch districts");
           return;
@@ -137,18 +178,17 @@ export default function AddressBook({ userId = "1" }) {
     };
 
     fetchDistricts();
-  }, [form.provinceId]);
+  }, [effectiveProvinceId]);
 
   useEffect(() => {
-    if (!form.districtId) {
-      setCities([]);
+    if (!effectiveDistrictId) {
       return;
     }
 
     const fetchCities = async () => {
       setLocationLoading((prev) => ({ ...prev, cities: true }));
       try {
-        const response = await fetch(`/api/location/municipalities?district=${encodeURIComponent(form.districtId)}`, { cache: "no-store" }).then((res) => res.json());
+        const response = await fetch(`/api/location/municipalities?district=${encodeURIComponent(effectiveDistrictId)}`, { cache: "no-store" }).then((res) => res.json());
         if (!response.success) {
           toast.error(response.message || "Failed to fetch cities");
           return;
@@ -163,31 +203,7 @@ export default function AddressBook({ userId = "1" }) {
     };
 
     fetchCities();
-  }, [form.districtId]);
-
-  useEffect(() => {
-    if (form.provinceId || !form.province || provinces.length === 0) return;
-    const matched = provinces.find((province) => normalizeOptionName(province.name) === normalizeOptionName(form.province));
-    if (matched) {
-      setForm((prev) => ({ ...prev, provinceId: String(matched.id) }));
-    }
-  }, [form.province, form.provinceId, provinces]);
-
-  useEffect(() => {
-    if (form.districtId || !form.district || districts.length === 0) return;
-    const matched = districts.find((district) => normalizeOptionName(district.name) === normalizeOptionName(form.district));
-    if (matched) {
-      setForm((prev) => ({ ...prev, districtId: String(matched.id) }));
-    }
-  }, [form.district, form.districtId, districts]);
-
-  useEffect(() => {
-    if (form.cityId || !form.city || cities.length === 0) return;
-    const matched = cities.find((city) => normalizeOptionName(city.name) === normalizeOptionName(form.city));
-    if (matched) {
-      setForm((prev) => ({ ...prev, cityId: String(matched.id) }));
-    }
-  }, [form.city, form.cityId, cities]);
+  }, [effectiveDistrictId]);
 
   const openAdd = () => {
     setEditingId(null);
@@ -501,7 +517,7 @@ export default function AddressBook({ userId = "1" }) {
 
             {/* Province */}
             <div className="flex flex-col">
-              <select value={form.provinceId} onChange={handleProvinceChange} className="rounded border border-gray-300 px-3 py-2 text-sm">
+              <select value={effectiveProvinceId} onChange={handleProvinceChange} className="rounded border border-gray-300 px-3 py-2 text-sm">
                 <option value="">{locationLoading.provinces ? "Loading provinces..." : "Select Province"}</option>
 
                 {provinces.map((province) => (
@@ -516,10 +532,10 @@ export default function AddressBook({ userId = "1" }) {
 
             {/* District */}
             <div className="flex flex-col">
-              <select value={form.districtId} onChange={handleDistrictChange} disabled={!form.provinceId || locationLoading.districts} className="rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-400">
+              <select value={effectiveDistrictId} onChange={handleDistrictChange} disabled={!effectiveProvinceId || locationLoading.districts} className="rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-400">
                 <option value="">{locationLoading.districts ? "Loading districts..." : "Select District"}</option>
 
-                {districts.map((district) => (
+                {visibleDistricts.map((district) => (
                   <option key={district.id} value={district.id}>
                     {district.name}
                   </option>
@@ -531,10 +547,10 @@ export default function AddressBook({ userId = "1" }) {
 
             {/* City */}
             <div className="flex flex-col">
-              <select value={form.cityId} onChange={handleCityChange} disabled={!form.districtId || locationLoading.cities} className="rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-400">
+              <select value={effectiveCityId} onChange={handleCityChange} disabled={!effectiveDistrictId || locationLoading.cities} className="rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-400">
                 <option value="">{locationLoading.cities ? "Loading cities..." : "Select City"}</option>
 
-                {cities.map((city) => (
+                {visibleCities.map((city) => (
                   <option key={city.id} value={city.id}>
                     {city.name}
                   </option>

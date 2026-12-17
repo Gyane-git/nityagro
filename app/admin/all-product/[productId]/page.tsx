@@ -116,6 +116,7 @@ export default function ProductDetailPage() {
         const result = await apiRequest(`/products/${normalizedProductId}`, false);
         const found = result?.data || result?.product || null;
         setProduct(found);
+        setSelectedImage(0);
       } catch (err) {
         console.error(err);
         setProduct(null);
@@ -126,10 +127,6 @@ export default function ProductDetailPage() {
 
     fetchProduct();
   }, [normalizedProductId]);
-
-  useEffect(() => {
-    setSelectedImage(0);
-  }, [product?.id]);
 
   const imageList = useMemo(() => {
     if (!product) return [];
@@ -156,8 +153,11 @@ export default function ProductDetailPage() {
         : "";
 
     try {
-      if ((navigator as any).share) {
-        await (navigator as any).share({
+      const shareNavigator = navigator as Navigator & {
+        share?: (data: ShareData) => Promise<void>;
+      };
+      if (shareNavigator.share) {
+        await shareNavigator.share({
           title: product.name,
           text: `Check this product: ${product.name}`,
           url: shareUrl,
@@ -178,8 +178,8 @@ export default function ProductDetailPage() {
       document.execCommand("copy");
       document.body.removeChild(tempInput);
       toast.success("Product link copied");
-    } catch (error: any) {
-      if (error?.name === "AbortError") return;
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "AbortError") return;
       toast.error("Unable to share product");
     }
   };
@@ -271,7 +271,7 @@ export default function ProductDetailPage() {
             </svg>
           </div>
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Product Not Found</h2>
-          <p className="text-gray-600 mb-6">The product you're looking for doesn't exist or has been removed.</p>
+          <p className="text-gray-600 mb-6">The product you&apos;re looking for doesn&apos;t exist or has been removed.</p>
           <button
             onClick={() => router.push("/categories")}
             className="px-6 py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-medium transition"
@@ -379,7 +379,7 @@ export default function ProductDetailPage() {
                 )}
                 {product.todayDeals && (
                   <span className="px-3 py-1.5 bg-purple-500 text-white text-sm font-bold rounded-lg shadow-lg">
-                    Today's Deal
+                    Today&apos;s Deal
                   </span>
                 )}
                 {product.specialProduct && (

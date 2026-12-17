@@ -28,6 +28,29 @@ function getAuthHeader() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+async function requestTestimonials() {
+  const res = await fetch(API_URL);
+  const data = await res.json();
+  const list = Array.isArray(data) ? data : data?.data || [];
+  return list.map((item) => ({
+    id: item.id,
+    title: item.title || "",
+    name: item.name,
+    destination: item.destination,
+    profile_image: item.profile_image || item.image,
+    rating: Number(item.rating || item.starRating || 5),
+    message: item.description || item.message,
+    socialVideoUrl: item.socialVideoUrl || item.videoUrl || "",
+    isActive: !!item.isActive,
+  }));
+}
+
+async function requestYoutubeTestimonials() {
+  const res = await fetch(YOUTUBE_API_URL);
+  const payload = await res.json();
+  return payload?.data || [];
+}
+
 export default function TestimonialsAdmin() {
   const openConfirm = useConfirmModalStore((state) => state.open);
   const openWarning = useWarningModalStore((state) => state.open);
@@ -57,29 +80,9 @@ export default function TestimonialsAdmin() {
     isActive: true,
   });
 
-  useEffect(() => {
-    fetchTestimonials();
-    fetchYoutubeTestimonials();
-  }, []);
-
   const fetchTestimonials = async () => {
     try {
-      const res = await fetch(API_URL);
-      const data = await res.json();
-
-      const list = Array.isArray(data) ? data : data?.data || [];
-      const parsed = list.map((item) => ({
-        id: item.id,
-        title: item.title || "",
-        name: item.name,
-        destination: item.destination,
-        profile_image: item.profile_image || item.image,
-        rating: Number(item.rating || item.starRating || 5),
-        message: item.description || item.message,
-        socialVideoUrl: item.socialVideoUrl || item.videoUrl || "",
-        isActive: !!item.isActive,
-      }));
-
+      const parsed = await requestTestimonials();
       setTestimonials(parsed);
     } catch (err) {
       console.error("Failed to fetch testimonials:", err);
@@ -88,13 +91,28 @@ export default function TestimonialsAdmin() {
 
   const fetchYoutubeTestimonials = async () => {
     try {
-      const res = await fetch(YOUTUBE_API_URL);
-      const payload = await res.json();
-      setYoutubeItems(payload?.data || []);
+      const items = await requestYoutubeTestimonials();
+      setYoutubeItems(items);
     } catch (err) {
       console.error("Failed to fetch youtube testimonials:", err);
     }
   };
+
+  useEffect(() => {
+    const run = async () => {
+      try {
+        const [parsed, ytItems] = await Promise.all([
+          requestTestimonials(),
+          requestYoutubeTestimonials(),
+        ]);
+        setTestimonials(parsed);
+        setYoutubeItems(ytItems);
+      } catch (err) {
+        console.error("Failed to fetch testimonials:", err);
+      }
+    };
+    void run();
+  }, []);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;

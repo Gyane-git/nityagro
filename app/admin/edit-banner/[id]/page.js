@@ -5,6 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import toast from "react-hot-toast";
 import useConfirmModalStore from "@/store/confirmModalStore";
+import RichTextEditor from "@/components/admin/RichTextEditor";
+import SeoEditorPanel from "@/components/admin/SeoEditorPanel";
 
 export default function EditBannerPage() {
   const params = useParams();
@@ -17,6 +19,12 @@ export default function EditBannerPage() {
     slug: "",
     bannerDescription: "",
     bannerStatus: true,
+    seoTitle: "",
+    seoDescription: "",
+    focusKeyword: "",
+    webImageAltText: "",
+    mobileImageAltText: "",
+    cardImageAltText: "",
   });
 
   const [bannerImageforWeb, setBannerImageforWeb] = useState(null);
@@ -58,7 +66,7 @@ export default function EditBannerPage() {
     const fetchBanner = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`/api/banners/${bannerId}`);
+        const res = await fetch(`/api/banners/${bannerId}`, { cache: "no-store" });
         const data = await res.json();
         const banner = data.data;
         if (!data.success || !banner) throw new Error("Banner not found");
@@ -68,6 +76,12 @@ export default function EditBannerPage() {
           slug: banner.slug || "",
           bannerDescription: banner.bannerDescription || "",
           bannerStatus: Boolean(banner.bannerStatus ?? banner.isActive),
+          seoTitle: banner.seoTitle || "",
+          seoDescription: banner.seoDescription || "",
+          focusKeyword: banner.focusKeyword || "",
+          webImageAltText: banner.webImageAltText || "",
+          mobileImageAltText: banner.mobileImageAltText || "",
+          cardImageAltText: banner.cardImageAltText || "",
         });
 
         setPreviewWeb(
@@ -91,7 +105,7 @@ export default function EditBannerPage() {
       }
     };
 
-    fetchBanner();
+    void fetchBanner();
   }, [bannerId]);
 
   const handleImageChange = (setter, previewSetter) => (e) => {
@@ -118,6 +132,13 @@ export default function EditBannerPage() {
       formData.append("slug", form.slug.trim());
       formData.append("bannerDescription", form.bannerDescription.trim());
       formData.append("bannerStatus", form.bannerStatus ? "1" : "0");
+      formData.append("seoTitle", form.seoTitle.trim());
+      formData.append("seoDescription", form.seoDescription.trim());
+      formData.append("focusKeyword", form.focusKeyword.trim());
+      formData.append("webImageAltText", form.webImageAltText.trim());
+      formData.append("mobileImageAltText", form.mobileImageAltText.trim());
+      formData.append("cardImageAltText", form.cardImageAltText.trim());
+
       if (bannerImageforWeb) formData.append("bannerImageforWeb", bannerImageforWeb);
       if (bannerImageforMobile) formData.append("bannerImageforMobile", bannerImageforMobile);
       if (cardImage) formData.append("cardImage", cardImage);
@@ -173,20 +194,24 @@ export default function EditBannerPage() {
     });
   };
 
+  const inputClass =
+    "w-full border border-gray-300 text-black rounded-lg px-3.5 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500";
+
   if (loading) {
     return (
       <div className="p-6">
-        <div className="max-w-2xl mx-auto bg-white shadow-md rounded-lg p-6">Loading banner...</div>
+        <div className="max-w-4xl mx-auto bg-white shadow-md rounded-lg p-6">Loading banner...</div>
       </div>
     );
   }
 
   return (
     <div className="p-6">
-      <div className="max-w-3xl mx-auto">
+      <div className="max-w-4xl mx-auto">
         <div className="bg-white shadow-md rounded-lg p-6">
           <div className="flex items-center gap-3 mb-6">
             <button
+              type="button"
               onClick={() => router.push("/admin/banner-list")}
               className="text-gray-600 hover:text-gray-900"
             >
@@ -198,43 +223,41 @@ export default function EditBannerPage() {
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Banner Name</label>
+                <label className="block text-gray-700 font-medium mb-1.5 text-sm">Banner Name</label>
                 <input
                   type="text"
                   value={form.bannerName}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, bannerName: e.target.value }))
                   }
-                  className="w-full border text-black rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                  className={inputClass}
                   placeholder="Banner title"
                 />
               </div>
 
               <div>
-                <label className="block text-gray-700 font-medium mb-2">Slug</label>
+                <label className="block text-gray-700 font-medium mb-1.5 text-sm">Slug</label>
                 <input
                   type="text"
                   value={form.slug}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, slug: e.target.value }))
                   }
-                  className="w-full border text-black rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                  className={inputClass}
                   placeholder="home-banner"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-gray-700 font-medium mb-2">Banner Description</label>
-              <textarea
-                value={form.bannerDescription}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, bannerDescription: e.target.value }))
-                }
-                className="w-full border text-black rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500 min-h-24"
-                placeholder="Description"
-              />
-            </div>
+            <RichTextEditor
+              label="Banner Description"
+              value={form.bannerDescription}
+              onChange={(val) =>
+                setForm((prev) => ({ ...prev, bannerDescription: val }))
+              }
+              rows={4}
+              placeholder="Description"
+            />
 
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input
@@ -249,44 +272,113 @@ export default function EditBannerPage() {
             </label>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Banner Image (Web)</label>
+              <div className="space-y-2">
+                <label className="block text-gray-700 font-medium text-sm">Banner Image (Web)</label>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageChange(setBannerImageforWeb, setPreviewWeb)}
-                  className="w-full border text-black rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                  className={inputClass}
                 />
                 {previewWeb ? (
-                  <img src={previewWeb} alt="Web banner" className="mt-3 h-28 w-full object-cover rounded-lg border" />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewWeb}
+                    alt={form.webImageAltText || "Web banner"}
+                    className="h-28 w-full object-cover rounded-lg border"
+                  />
                 ) : null}
+                <input
+                  type="text"
+                  value={form.webImageAltText}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, webImageAltText: e.target.value }))
+                  }
+                  placeholder="Web banner alt text"
+                  className={inputClass}
+                />
               </div>
 
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Banner Image (Mobile)</label>
+              <div className="space-y-2">
+                <label className="block text-gray-700 font-medium text-sm">Banner Image (Mobile)</label>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageChange(setBannerImageforMobile, setPreviewMobile)}
-                  className="w-full border text-black rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                  className={inputClass}
                 />
                 {previewMobile ? (
-                  <img src={previewMobile} alt="Mobile banner" className="mt-3 h-28 w-full object-cover rounded-lg border" />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewMobile}
+                    alt={form.mobileImageAltText || "Mobile banner"}
+                    className="h-28 w-full object-cover rounded-lg border"
+                  />
                 ) : null}
+                <input
+                  type="text"
+                  value={form.mobileImageAltText}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, mobileImageAltText: e.target.value }))
+                  }
+                  placeholder="Mobile banner alt text"
+                  className={inputClass}
+                />
               </div>
 
-              <div>
-                <label className="block text-gray-700 font-medium mb-2">Card Image (Slider)</label>
+              <div className="space-y-2">
+                <label className="block text-gray-700 font-medium text-sm">Card Image (Slider)</label>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handleImageChange(setCardImage, setPreviewCard)}
-                  className="w-full border text-black rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                  className={inputClass}
                 />
                 {previewCard ? (
-                  <img src={previewCard} alt="Card image" className="mt-3 h-28 w-full object-cover rounded-lg border" />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewCard}
+                    alt={form.cardImageAltText || "Card image"}
+                    className="h-28 w-full object-cover rounded-lg border"
+                  />
                 ) : null}
+                <input
+                  type="text"
+                  value={form.cardImageAltText}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, cardImageAltText: e.target.value }))
+                  }
+                  placeholder="Card image alt text"
+                  className={inputClass}
+                />
               </div>
+            </div>
+
+            <div className="border-t border-gray-200 pt-4">
+              <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider mb-3">
+                Banner SEO Metadata
+              </h3>
+              <SeoEditorPanel
+                values={{
+                  seoTitle: form.seoTitle,
+                  seoDescription: form.seoDescription,
+                  focusKeyword: form.focusKeyword,
+                  slug: form.slug,
+                }}
+                onChange={(key, val) => setForm((prev) => ({ ...prev, [key]: val }))}
+                defaultTitle={form.bannerName || "Nityagro Banner"}
+                defaultDescription={form.bannerDescription}
+                previewPath={`/${form.slug || "banner"}`}
+                bodyContent={form.bannerDescription}
+                showSlug={false}
+                showCanonical={false}
+                showOpenGraph={false}
+                altTextChecks={[
+                  { label: "Web banner alt text", filled: Boolean(form.webImageAltText.trim()) },
+                  { label: "Mobile banner alt text", filled: Boolean(form.mobileImageAltText.trim()) },
+                  { label: "Card image alt text", filled: Boolean(form.cardImageAltText.trim()) },
+                ]}
+              />
             </div>
 
             <div className="flex gap-3">

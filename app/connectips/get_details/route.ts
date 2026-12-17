@@ -120,7 +120,10 @@ export async function POST(request: Request) {
       body: JSON.stringify(payload),
       cache: "no-cache",
     });
-    const data: any = await response.json().catch(() => ({}));
+    const data = (await response.json().catch(() => ({}))) as {
+      statusDesc?: string;
+      [key: string]: unknown;
+    };
 
     await logConnectIPSDebug({
       step: "get_details:response",

@@ -41,47 +41,47 @@ export default function GrievancesPage() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
 
-  const fetchInquiries = useCallback(async () => {
-    const token = getAdminToken();
-    if (!token) {
-      router.replace("/login-admin");
-      return;
-    }
-
-    try {
-      setLoading(true);
-      const query = new URLSearchParams();
-      if (statusFilter !== "all") query.set("status", statusFilter);
-
-      const response = await fetch(`/api/inquiries?${query.toString()}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      const payload = await response.json();
-
-      if (response.status === 401 || response.status === 403) {
-        toast.error("Admin session expired");
+  useEffect(() => {
+    const fetchInquiries = async () => {
+      const token = getAdminToken();
+      if (!token) {
         router.replace("/login-admin");
         return;
       }
 
-      if (!response.ok) {
-        throw new Error(payload?.message || "Failed to fetch inquiries");
+      try {
+        setLoading(true);
+        const query = new URLSearchParams();
+        if (statusFilter !== "all") query.set("status", statusFilter);
+
+        const response = await fetch(`/api/inquiries?${query.toString()}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        const payload = await response.json();
+
+        if (response.status === 401 || response.status === 403) {
+          toast.error("Admin session expired");
+          router.replace("/login-admin");
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(payload?.message || "Failed to fetch inquiries");
+        }
+
+        setInquiries(payload?.data || []);
+      } catch (error) {
+        toast.error(error?.message || "Failed to fetch inquiries");
+        setInquiries([]);
+      } finally {
+        setLoading(false);
       }
+    };
 
-      setInquiries(payload?.data || []);
-    } catch (error) {
-      toast.error(error?.message || "Failed to fetch inquiries");
-      setInquiries([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [router, statusFilter]);
-
-  useEffect(() => {
     fetchInquiries();
-  }, [fetchInquiries]);
+  }, [router, statusFilter]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

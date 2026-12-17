@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getPublicUploadDir } from "@/lib/uploadPaths";
+import { sanitizeRichOrPlainInput } from "@/lib/htmlSanitizer";
+import { cleanSeoText, slugify } from "@/lib/seoHelpers";
 import { NextResponse } from "next/server";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -82,6 +84,12 @@ function toResponseBanner(row: {
   bannerImageforMobile: string | null;
   cardImage: string | null;
   bannerStatus: boolean;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  focusKeyword: string | null;
+  webImageAltText: string | null;
+  mobileImageAltText: string | null;
+  cardImageAltText: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -94,6 +102,12 @@ function toResponseBanner(row: {
     bannerImageforMobile: row.bannerImageforMobile,
     cardImage: row.cardImage,
     bannerStatus: row.bannerStatus,
+    seoTitle: row.seoTitle,
+    seoDescription: row.seoDescription,
+    focusKeyword: row.focusKeyword,
+    webImageAltText: row.webImageAltText,
+    mobileImageAltText: row.mobileImageAltText,
+    cardImageAltText: row.cardImageAltText,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     // Backward-compatible keys
@@ -184,18 +198,27 @@ export async function PUT(
       const formData = await req.formData();
 
       const bannerName = toOptionalString(formData.get("bannerName") || formData.get("title"));
-      const slug = toOptionalString(formData.get("slug"));
-      const bannerDescription = toOptionalString(
-        formData.get("bannerDescription") || formData.get("description"),
-      );
       const bannerStatus = toOptionalBoolean(
         formData.get("bannerStatus") || formData.get("isActive"),
       );
 
       if (bannerName !== null) data.bannerName = bannerName;
-      if (slug !== null) data.slug = slug;
-      if (bannerDescription !== null) data.bannerDescription = bannerDescription;
+      if (formData.has("slug")) {
+        const rawSlug = toOptionalString(formData.get("slug"));
+        data.slug = rawSlug ? slugify(rawSlug) || null : null;
+      }
+      if (formData.has("bannerDescription") || formData.has("description")) {
+        data.bannerDescription = sanitizeRichOrPlainInput(
+          String(formData.get("bannerDescription") ?? formData.get("description") ?? ""),
+        );
+      }
       if (bannerStatus !== undefined) data.bannerStatus = bannerStatus;
+      if (formData.has("seoTitle")) data.seoTitle = cleanSeoText(formData.get("seoTitle"), 255);
+      if (formData.has("seoDescription")) data.seoDescription = cleanSeoText(formData.get("seoDescription"), 2000);
+      if (formData.has("focusKeyword")) data.focusKeyword = cleanSeoText(formData.get("focusKeyword"), 255);
+      if (formData.has("webImageAltText")) data.webImageAltText = cleanSeoText(formData.get("webImageAltText"), 500);
+      if (formData.has("mobileImageAltText")) data.mobileImageAltText = cleanSeoText(formData.get("mobileImageAltText"), 500);
+      if (formData.has("cardImageAltText")) data.cardImageAltText = cleanSeoText(formData.get("cardImageAltText"), 500);
 
       const webFile = formData.get("bannerImageforWeb") || formData.get("image");
       const mobileFile = formData.get("bannerImageforMobile");
@@ -213,10 +236,6 @@ export async function PUT(
     } else {
       const body = (await req.json()) as Record<string, unknown>;
       const bannerName = toOptionalString(body.bannerName ?? body.title);
-      const slug = toOptionalString(body.slug);
-      const bannerDescription = toOptionalString(
-        body.bannerDescription ?? body.description,
-      );
       const bannerImageforWeb = toOptionalString(
         body.bannerImageforWeb ?? body.imageUrl,
       );
@@ -225,12 +244,25 @@ export async function PUT(
       const bannerStatus = toOptionalBoolean(body.bannerStatus ?? body.isActive);
 
       if (bannerName !== null) data.bannerName = bannerName;
-      if (slug !== null) data.slug = slug;
-      if (bannerDescription !== null) data.bannerDescription = bannerDescription;
+      if ("slug" in body) {
+        const rawSlug = toOptionalString(body.slug);
+        data.slug = rawSlug ? slugify(rawSlug) || null : null;
+      }
+      if ("bannerDescription" in body || "description" in body) {
+        data.bannerDescription = sanitizeRichOrPlainInput(
+          String(body.bannerDescription ?? body.description ?? ""),
+        );
+      }
       if (bannerImageforWeb !== null) data.bannerImageforWeb = bannerImageforWeb;
       if (bannerImageforMobile !== null) data.bannerImageforMobile = bannerImageforMobile;
       if (cardImage !== null) data.cardImage = cardImage;
       if (bannerStatus !== undefined) data.bannerStatus = bannerStatus;
+      if ("seoTitle" in body) data.seoTitle = cleanSeoText(body.seoTitle, 255);
+      if ("seoDescription" in body) data.seoDescription = cleanSeoText(body.seoDescription, 2000);
+      if ("focusKeyword" in body) data.focusKeyword = cleanSeoText(body.focusKeyword, 255);
+      if ("webImageAltText" in body) data.webImageAltText = cleanSeoText(body.webImageAltText, 500);
+      if ("mobileImageAltText" in body) data.mobileImageAltText = cleanSeoText(body.mobileImageAltText, 500);
+      if ("cardImageAltText" in body) data.cardImageAltText = cleanSeoText(body.cardImageAltText, 500);
     }
 
     if (Object.keys(data).length === 0) {

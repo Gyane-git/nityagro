@@ -49,23 +49,26 @@ export default function OrderSummary({ onProceed, processing = false }: OrderSum
     }
 
     let ignore = false;
-    setLoadingDelivery(true);
-    fetch("/api/shipping-charge", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ address: selectedAddress }),
-    })
-      .then((res) => res.json())
-      .then((payload) => {
-        if (ignore) return;
-        setDeliveryCharge(payload?.data?.deliveryCharge || 0);
-      })
-      .catch(() => {
+    const loadDeliveryCharge = async () => {
+      setLoadingDelivery(true);
+      try {
+        const res = await fetch("/api/shipping-charge", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ address: selectedAddress }),
+        });
+        const payload = await res.json();
+        if (!ignore) {
+          setDeliveryCharge(payload?.data?.deliveryCharge || 0);
+        }
+      } catch {
         if (!ignore) setDeliveryCharge(0);
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) setLoadingDelivery(false);
-      });
+      }
+    };
+
+    void loadDeliveryCharge();
 
     return () => {
       ignore = true;

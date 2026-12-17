@@ -109,10 +109,6 @@ export default function ProductListPage() {
     fetchProduct();
   }, []);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, selectedCategory]);
-
   // Fetch Products
   const fetchProductVariant = async (productId: string) => {
     const variantToastId = toast.loading("Loading product variants...");
@@ -210,7 +206,10 @@ export default function ProductListPage() {
               type="text"
               placeholder="Search products..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
               className=" pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>

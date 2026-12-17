@@ -1,3 +1,26 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+
+type DbClient = PrismaClient | Prisma.TransactionClient;
+
+export type ResolvedComboItem = {
+  code: string;
+  pCode: string;
+  name: string;
+  productName: string;
+  subGroupName: string;
+  variationName: string;
+  image: string;
+  price: number;
+  stockQuantity: string;
+};
+
+type ComboItemInput = {
+  code?: unknown;
+  pCode?: unknown;
+  name?: unknown;
+  stockQuantity?: unknown;
+};
+
 export function parseComboProductCodes(value: unknown) {
   return String(value || "")
     .split(",")
@@ -5,7 +28,10 @@ export function parseComboProductCodes(value: unknown) {
     .filter(Boolean);
 }
 
-export async function resolveComboItems(prisma: any, productCodes: unknown) {
+export async function resolveComboItems(
+  prisma: DbClient,
+  productCodes: unknown,
+): Promise<ResolvedComboItem[]> {
   const codes = parseComboProductCodes(productCodes);
   if (codes.length === 0) return [];
 
@@ -35,11 +61,11 @@ export async function resolveComboItems(prisma: any, productCodes: unknown) {
     }),
   ]);
 
-  const variantByCode = new Map<string, any>(
-    variants.map((variant: any) => [String(variant.pCode), variant]),
+  const variantByCode = new Map(
+    variants.map((variant) => [String(variant.pCode), variant]),
   );
-  const productByCode = new Map<string, any>(
-    products.map((product: any) => [String(product.productCode), product]),
+  const productByCode = new Map(
+    products.map((product) => [String(product.productCode), product]),
   );
 
   return codes.map((code) => {
@@ -71,7 +97,10 @@ export async function resolveComboItems(prisma: any, productCodes: unknown) {
   });
 }
 
-export function getComboAvailability(comboItems: any[], requestedQty = 1) {
+export function getComboAvailability<T extends ComboItemInput>(
+  comboItems: T[],
+  requestedQty = 1,
+) {
   const qty = Math.max(1, Number(requestedQty || 1));
   const items = Array.isArray(comboItems) ? comboItems : [];
   const stocks = items.map((item) => Number(item?.stockQuantity ?? 0));
@@ -88,8 +117,8 @@ export function getComboAvailability(comboItems: any[], requestedQty = 1) {
 }
 
 export async function decrementComboItemsStock(
-  tx: any,
-  comboItems: any[],
+  tx: DbClient,
+  comboItems: ComboItemInput[],
   requestedQty = 1,
 ) {
   const qty = Math.max(1, Number(requestedQty || 1));
@@ -111,7 +140,7 @@ export async function decrementComboItemsStock(
     });
 
     if (variantUpdate.count === 0) {
-      throw new Error(`${item?.name || pCode} does not have enough stock`);
+      throw new Error(`${String(item?.name || pCode)} does not have enough stock`);
     }
 
     await tx.products.updateMany({
@@ -128,8 +157,8 @@ export async function decrementComboItemsStock(
 }
 
 export async function restoreComboItemsStock(
-  tx: any,
-  comboItems: any[],
+  tx: DbClient,
+  comboItems: ComboItemInput[],
   requestedQty = 1,
 ) {
   const qty = Math.max(1, Number(requestedQty || 1));
@@ -146,7 +175,7 @@ export async function restoreComboItemsStock(
     });
 
     await Promise.all(
-      variants.map((variant: any) =>
+      variants.map((variant) =>
         tx.productVariant.update({
           where: { variantId: variant.variantId },
           data: {
@@ -178,7 +207,7 @@ export async function restoreComboItemsStock(
 }
 
 export async function attachComboItems<T extends { productCodes?: unknown }>(
-  prisma: any,
+  prisma: DbClient,
   combo: T | null | undefined,
 ) {
   if (!combo) return combo;
@@ -192,7 +221,7 @@ export async function attachComboItems<T extends { productCodes?: unknown }>(
 }
 
 export async function attachComboItemsMany<T extends { productCodes?: unknown }>(
-  prisma: any,
+  prisma: DbClient,
   combos: T[],
 ) {
   return Promise.all(combos.map((combo) => attachComboItems(prisma, combo)));

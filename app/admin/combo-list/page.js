@@ -32,26 +32,26 @@ export default function ComboPackList() {
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState(null);
 
-  const fetchCombos = async () => {
-    setLoading(true);
-    try {
-      const response = await apiGetRequest("/combo-products");
-      if (!response.success) {
-        toast.error(response.message || "Failed to load combo packs");
-        setCombos([]);
-        return;
-      }
-      setCombos(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to load combo packs");
-      setCombos([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const fetchCombos = async () => {
+      setLoading(true);
+      try {
+        const response = await apiGetRequest("/combo-products");
+        if (!response.success) {
+          toast.error(response.message || "Failed to load combo packs");
+          setCombos([]);
+          return;
+        }
+        setCombos(Array.isArray(response.data) ? response.data : []);
+      } catch (error) {
+        console.error(error);
+        toast.error("Failed to load combo packs");
+        setCombos([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchCombos();
   }, []);
 

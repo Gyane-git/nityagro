@@ -153,7 +153,7 @@ export async function POST(req: Request) {
       );
       if (unavailableCombo) {
         const itemNames = unavailableCombo.availability.outOfStockItems
-          .map((item: any) => item.name)
+          .map((item) => item.name)
           .filter(Boolean)
           .join(", ");
         return NextResponse.json(

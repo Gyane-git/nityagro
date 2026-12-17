@@ -157,12 +157,29 @@ export default function CustomerReviews() {
           cache: "no-store",
         });
         const payload = await response.json();
-        const rows = Array.isArray(payload) ? payload : payload?.data || [];
-        const activeRows = rows.filter((item: any) => item.isActive !== false);
+        const rows = (Array.isArray(payload) ? payload : payload?.data || []) as Array<{
+          id?: string | number;
+          testimonialsId?: string | number;
+          title?: string;
+          rating?: string | number;
+          starRating?: string | number;
+          description?: string;
+          message?: string;
+          name?: string;
+          userName?: string;
+          destination?: string;
+          designation?: string;
+          image?: string;
+          profile_image?: string;
+          socialVideoUrl?: string;
+          videoUrl?: string;
+          isActive?: boolean;
+        }>;
+        const activeRows = rows.filter((item) => item.isActive !== false);
         if (!activeRows.length) return;
 
         setItems(
-          activeRows.map((item: any) => ({
+          activeRows.map((item) => ({
             id: Number(item.id || item.testimonialsId || 0),
             title: item.title || "Customer Review",
             rating: Number(item.rating || item.starRating || 5),

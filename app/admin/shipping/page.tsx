@@ -71,7 +71,6 @@ export default function ShippingAdminPage() {
 
   useEffect(() => {
     if (!form.provinceId) {
-      setDistricts([]);
       return;
     }
 
@@ -91,7 +90,6 @@ export default function ShippingAdminPage() {
 
   useEffect(() => {
     if (!form.districtId) {
-      setCities([]);
       return;
     }
 
@@ -111,6 +109,10 @@ export default function ShippingAdminPage() {
 
   const chooseProvince = (id: string) => {
     const province = provinces.find((item) => String(item.id) === id);
+    if (!id) {
+      setDistricts([]);
+    }
+    setCities([]);
     setForm((prev) => ({
       ...prev,
       provinceId: id,
@@ -124,6 +126,9 @@ export default function ShippingAdminPage() {
 
   const chooseDistrict = (id: string) => {
     const district = districts.find((item) => String(item.id) === id);
+    if (!id) {
+      setCities([]);
+    }
     setForm((prev) => ({
       ...prev,
       districtId: id,
