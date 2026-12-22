@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, Image as ImageIcon, Loader2, Save, Upload, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Image as ImageIcon, Loader2, Save, Table2, Upload, X } from "lucide-react";
 import toast from "react-hot-toast";
 import RichTextEditor from "@/components/admin/RichTextEditor";
 import SeoEditorPanel, { type SeoFormValues } from "@/components/admin/SeoEditorPanel";
@@ -33,6 +33,84 @@ export type BlogPostFormState = {
   noFollow: boolean;
   schemaJson: string;
 };
+
+function escapeTableCell(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '"' ) {
+      if (quoted && text[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (char === "," && !quoted) {
+      row.push(cell.trim());
+      cell = "";
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && text[i + 1] === "\n") i += 1;
+      row.push(cell.trim());
+      if (row.some((value) => value !== "")) rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += char;
+    }
+  }
+
+  row.push(cell.trim());
+  if (row.some((value) => value !== "")) rows.push(row);
+  return rows;
+}
+
+function normalizeTableRows(rows: string[][]): string[][] {
+  const normalized = rows
+    .slice(0, 200)
+    .map((row) => row.slice(0, 30).map((cell) => String(cell ?? "").trim()));
+  let maxColumns = 0;
+  normalized.forEach((row) => {
+    maxColumns = Math.max(maxColumns, row.length);
+  });
+  while (normalized.length > 0 && normalized[normalized.length - 1].every((cell) => cell === "")) {
+    normalized.pop();
+  }
+  return normalized.map((row) => {
+    const result = [...row];
+    while (result.length < maxColumns) result.push("");
+    return result;
+  });
+}
+
+function tableToHtml(rows: string[][], firstRowIsHeader: boolean): string {
+  if (!rows.length) return "";
+  const headerRows = firstRowIsHeader ? rows.slice(0, 1) : [];
+  const bodyRows = firstRowIsHeader ? rows.slice(1) : rows;
+  const buildRow = (row: string[], header: boolean) =>
+    `  <tr>${row.map((cell) => `<${header ? "th" : "td"}>${escapeTableCell(cell)}</${header ? "th" : "td"}>`).join("")}</tr>`;
+
+  return [
+    "<table>",
+    headerRows.length ? "  <thead>" : "",
+    ...headerRows.map((row) => buildRow(row, true)),
+    headerRows.length ? "  </thead>" : "",
+    bodyRows.length ? "  <tbody>" : "",
+    ...bodyRows.map((row) => buildRow(row, false)),
+    bodyRows.length ? "  </tbody>" : "",
+    "</table>",
+  ].filter(Boolean).join("\n");
+}
 
 const EMPTY_STATE: BlogPostFormState = {
   title: "",
@@ -76,6 +154,10 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
   const [saving, setSaving] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [coverFileName, setCoverFileName] = useState("");
+  const [uploadingTable, setUploadingTable] = useState(false);
+  const [tableFileName, setTableFileName] = useState("");
+  const [tableRows, setTableRows] = useState<string[][]>([]);
+  const [tableFirstRowHeader, setTableFirstRowHeader] = useState(true);
 
   useEffect(() => {
     if (!postId) return;
@@ -192,6 +274,63 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
   const removeCoverImage = () => {
     updateField("coverImage", "");
     setCoverFileName("");
+  };
+
+  const handleTableUpload = async (file: File | null) => {
+    if (!file) return;
+    const name = file.name.toLowerCase();
+    if (!name.endsWith(".csv") && !name.endsWith(".xlsx")) {
+      toast.error("Please choose a CSV or XLSX file.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Table file must be 10MB or smaller.");
+      return;
+    }
+
+    setUploadingTable(true);
+    setTableFileName(file.name);
+    setTableRows([]);
+    try {
+      let rows: string[][] = [];
+      if (name.endsWith(".csv")) {
+        rows = parseCsv(await file.text());
+      } else {
+        const ExcelJS = await import("exceljs");
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await file.arrayBuffer());
+        const worksheet = workbook.worksheets[0];
+        if (!worksheet) throw new Error("The workbook does not contain a worksheet.");
+        rows = Array.from({ length: Math.min(worksheet.rowCount, 200) }, (_, rowIndex) => {
+          const row = worksheet.getRow(rowIndex + 1);
+          return Array.from({ length: Math.min(worksheet.columnCount, 30) }, (_, columnIndex) =>
+            String(row.getCell(columnIndex + 1).text ?? ""),
+          );
+        });
+      }
+      rows = normalizeTableRows(rows);
+      if (!rows.length) throw new Error("No table data was found in this file.");
+      setTableRows(rows);
+      toast.success("Table uploaded and ready to insert");
+    } catch (err) {
+      setTableFileName("");
+      toast.error(err instanceof Error ? err.message : "Table upload failed");
+    } finally {
+      setUploadingTable(false);
+    }
+  };
+
+  const insertUploadedTable = () => {
+    if (!tableRows.length) return;
+    const html = tableToHtml(tableRows, tableFirstRowHeader);
+    const separator = form.content.trim() ? "\n" : "";
+    updateField("content", `${form.content}${separator}${html}\n`);
+    toast.success("Table inserted into article");
+  };
+
+  const clearUploadedTable = () => {
+    setTableFileName("");
+    setTableRows([]);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -326,6 +465,88 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
               placeholder="Write your blog article here..."
               helpText="Use headings (H2/H3), lists, quotes, and internal links to Nityagro products."
             />
+
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                    <Table2 className="w-4 h-4 text-emerald-700" />
+                    Upload a Table
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Upload CSV or XLSX data and insert it as an article table.
+                  </p>
+                </div>
+                {tableFileName ? (
+                  <button
+                    type="button"
+                    onClick={clearUploadedTable}
+                    className="text-xs font-semibold text-gray-500 hover:text-red-600"
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+
+              <label className="cursor-pointer flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 bg-white px-4 py-3 text-xs font-semibold text-gray-600 hover:border-emerald-600 hover:text-emerald-700">
+                <Upload className="w-4 h-4" />
+                {uploadingTable ? "Reading table..." : tableFileName || "Choose CSV or XLSX"}
+                <input
+                  type="file"
+                  accept=".csv,.xlsx,text/csv"
+                  disabled={uploadingTable}
+                  className="hidden"
+                  onChange={(e) => {
+                    void handleTableUpload(e.target.files?.[0] || null);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+
+              {tableRows.length ? (
+                <div className="space-y-3">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={tableFirstRowHeader}
+                      onChange={(e) => setTableFirstRowHeader(e.target.checked)}
+                      className="rounded border-gray-300 text-emerald-700 focus:ring-emerald-500"
+                    />
+                    Use first row as table header
+                  </label>
+
+                  <div className="max-h-48 overflow-auto rounded-lg border border-gray-200 bg-white">
+                    <table className="w-full border-collapse text-xs">
+                      <tbody>
+                        {tableRows.slice(0, 6).map((row, rowIndex) => (
+                          <tr key={rowIndex} className={rowIndex === 0 && tableFirstRowHeader ? "bg-emerald-50 font-semibold" : ""}>
+                            {row.map((cell, cellIndex) => (
+                              <td key={cellIndex} className="border border-gray-200 px-2 py-1.5 text-left whitespace-nowrap">
+                                {cell || "—"}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-[11px] text-gray-500">
+                      {tableRows.length} rows · up to 30 columns
+                    </p>
+                    <button
+                      type="button"
+                      onClick={insertUploadedTable}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                    >
+                      <Table2 className="w-3.5 h-3.5" />
+                      Insert Table
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-4">
