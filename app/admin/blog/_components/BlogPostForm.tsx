@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, Image as ImageIcon, Loader2, Save, Upload } from "lucide-react";
+import { ArrowLeft, ExternalLink, Image as ImageIcon, Loader2, Save, Upload, X } from "lucide-react";
 import toast from "react-hot-toast";
 import RichTextEditor from "@/components/admin/RichTextEditor";
 import SeoEditorPanel, { type SeoFormValues } from "@/components/admin/SeoEditorPanel";
@@ -75,6 +75,7 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverFileName, setCoverFileName] = useState("");
 
   useEffect(() => {
     if (!postId) return;
@@ -117,6 +118,7 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
           noFollow: Boolean(post.noFollow),
           schemaJson: post.schemaJson || "",
         });
+        setCoverFileName(post.coverImage ? post.coverImage.split("/").pop() || "Current cover image" : "");
         setSlugTouched(true);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load blog post");
@@ -152,6 +154,16 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
 
   const handleCoverUpload = async (file: File | null) => {
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      toast.error("Please choose a JPG, PNG, WEBP, or GIF image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Cover image must be 5MB or smaller.");
+      return;
+    }
+
+    setCoverFileName(file.name);
     setUploadingCover(true);
     const toastId = toast.loading("Uploading cover image...");
     try {
@@ -170,10 +182,16 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
       updateField("coverImage", payload.url);
       toast.success("Cover image uploaded", { id: toastId });
     } catch (err) {
+      setCoverFileName("");
       toast.error(err instanceof Error ? err.message : "Upload failed", { id: toastId });
     } finally {
       setUploadingCover(false);
     }
+  };
+
+  const removeCoverImage = () => {
+    updateField("coverImage", "");
+    setCoverFileName("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -413,13 +431,21 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
             <h2 className="text-base font-semibold text-gray-900">Cover Image</h2>
 
             {form.coverImage ? (
-              <div className="overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+              <div className="relative overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={form.coverImage}
                   alt={form.coverImageAlt || form.title || "Cover preview"}
                   className="w-full h-44 object-cover"
                 />
+                <button
+                  type="button"
+                  onClick={removeCoverImage}
+                  className="absolute top-2 right-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-gray-700 shadow hover:bg-white"
+                  title="Remove cover image"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             ) : (
               <div className="h-36 rounded-lg border-2 border-dashed border-gray-200 flex flex-col items-center justify-center text-gray-400 text-xs gap-1.5">
@@ -428,17 +454,36 @@ export default function BlogPostForm({ postId }: { postId?: string }) {
               </div>
             )}
 
-            <label className="cursor-pointer inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors">
+            <label
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (!uploadingCover) void handleCoverUpload(e.dataTransfer.files?.[0] || null);
+              }}
+              className="cursor-pointer inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+            >
               <Upload className="w-4 h-4" />
-              {uploadingCover ? "Uploading..." : "Upload Cover Image"}
+              {uploadingCover
+                ? "Uploading..."
+                : coverFileName
+                  ? "Choose a Different Image"
+                  : "Choose / Upload Cover Image"}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
                 disabled={uploadingCover}
                 className="hidden"
-                onChange={(e) => handleCoverUpload(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  void handleCoverUpload(e.target.files?.[0] || null);
+                  e.target.value = "";
+                }}
               />
             </label>
+            {coverFileName ? (
+              <p className="truncate text-[11px] text-gray-500" title={coverFileName}>
+                Selected: {coverFileName}
+              </p>
+            ) : null}
 
             <div>
               <label className={labelClass}>Cover Image URL</label>

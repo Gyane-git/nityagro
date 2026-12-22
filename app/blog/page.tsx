@@ -68,6 +68,13 @@ export default async function BlogIndexPage({
     return true;
   });
 
+  const featuredPost = !activeCategory && !query
+    ? filteredPosts.find((post) => Boolean(post.coverImage))
+    : undefined;
+  const remainingPosts = featuredPost
+    ? filteredPosts.filter((post) => post.blogPostId !== featuredPost.blogPostId)
+    : filteredPosts;
+
   const collectionJsonLd = buildCollectionPageJsonLd({
     name: "Nityagro Blog",
     description: "Stories, recipes, sourcing insights, and wellness guides from Nityagro.",
@@ -128,6 +135,28 @@ export default async function BlogIndexPage({
       </section>
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
+        {featuredPost ? (
+          <Link
+            href={`/blog/${featuredPost.slug}`}
+            className="group mb-10 grid overflow-hidden rounded-3xl border border-[#E8DFC8] bg-white shadow-sm transition hover:shadow-lg md:grid-cols-[1.15fr_0.85fr]"
+          >
+            <div className="relative min-h-64 overflow-hidden bg-[#F3EFE4] sm:min-h-80 md:min-h-[420px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={featuredPost.coverImage!}
+                alt={featuredPost.coverImageAlt || featuredPost.title}
+                className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+              />
+              <span className="absolute left-5 top-5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-[#00462C] shadow-sm">Featured story</span>
+            </div>
+            <div className="flex flex-col justify-center p-6 sm:p-9 md:p-12">
+              <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#B07D10]">{featuredPost.category || "Nityagro Journal"}</span>
+              <h2 className="mt-3 text-2xl font-bold leading-tight text-[#00462C] sm:text-3xl md:text-4xl" style={{ fontFamily: "'Georgia', serif" }}>{featuredPost.title}</h2>
+              <p className="mt-4 line-clamp-4 text-sm leading-7 text-gray-600 sm:text-base">{stripHtmlToText(featuredPost.excerpt || featuredPost.content).slice(0, 260)}</p>
+              <span className="mt-7 inline-flex w-fit items-center rounded-full bg-[#00462C] px-5 py-3 text-sm font-semibold text-white transition group-hover:bg-[#0b5a3b]">Read the story →</span>
+            </div>
+          </Link>
+        ) : null}
         {categories.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2 mb-8">
             <Link
@@ -180,8 +209,10 @@ export default async function BlogIndexPage({
             ) : null}
           </div>
         ) : (
+          <>
+          {remainingPosts.length > 0 ? <div className="mb-5 flex items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#B07D10]">From the journal</p><h2 className="mt-1 text-2xl font-bold text-[#00462C]" style={{ fontFamily: "'Georgia', serif" }}>More stories for you</h2></div><span className="text-sm text-gray-500">{remainingPosts.length} {remainingPosts.length === 1 ? "story" : "stories"}</span></div> : null}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredPosts.map((post) => {
+            {remainingPosts.map((post) => {
               const summary =
                 stripHtmlToText(post.excerpt || "") ||
                 stripHtmlToText(post.content).slice(0, 150);
@@ -248,6 +279,7 @@ export default async function BlogIndexPage({
               );
             })}
           </div>
+          </>
         )}
       </section>
     </main>
