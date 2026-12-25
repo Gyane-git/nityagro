@@ -130,6 +130,21 @@ export function sanitizeHtml(input: string): string {
     cleaned = cleaned.replace(blockRegex, "").replace(selfRegex, "");
   }
 
+  // Browsers can produce invalid structures such as
+  // <h1><span><p>Body text</p></span></h1> from contenteditable paste/formatting.
+  // Preserve the paragraphs, but do not let a heading wrapper bold an entire body section.
+  cleaned = cleaned.replace(
+    /<h1\b[^>]*>([\s\S]*?)<\/h1>/gi,
+    (match, inner: string) =>
+      /<(p|ul|ol|div|table|blockquote|pre|img)\b/i.test(inner) ? inner : match,
+  );
+
+  cleaned = cleaned.replace(
+    /<(h1|h2|h3)\b[^>]*>\s*<span\b[^>]*>([\s\S]*?<p\b[^>]*>[\s\S]*?<\/p>[\s\S]*?)<\/span>\s*<\/\1>/gi,
+    (_match, _tagName, inner) =>
+      inner.replace(/<\/?span\b[^>]*>/gi, ""),
+  );
+
   const tokens = cleaned.split(/(<\/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^>]*)?\/?>)/g);
   const output: string[] = [];
 
